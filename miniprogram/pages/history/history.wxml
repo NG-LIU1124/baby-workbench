@@ -1,0 +1,259 @@
+<nav-bar title="历史记录" showBack="{{true}}" />
+<view class="page-container {{elderMode ? 'elder-mode' : ''}}">
+  <view class="card filter-card">
+    <view class="search-row">
+      <input
+        class="search-input"
+        placeholder="🔍 搜食材、药物、早教游戏、开口词或家人..."
+        value="{{keyword}}"
+        bindinput="onSearchInput"
+      />
+      <text wx:if="{{keyword}}" class="search-clear" bindtap="clearSearch">清空</text>
+    </view>
+
+    <!-- 时间筛选（横向滑动紧凑不占屏，右侧渐隐提示可滑动） -->
+    <view class="filter-scroll-wrap">
+      <scroll-view scroll-x="true" class="filter-scroll" show-scrollbar="{{false}}" scroll-into-view="{{rangeScrollIntoView}}">
+        <view class="filter-scroll-inner">
+          <view id="range-all" class="chip chip-sm {{range === 'all' ? 'chip-active' : ''}}" data-range="all" bindtap="onSelectRange">全部</view>
+          <view id="range-today" class="chip chip-sm {{range === 'today' ? 'chip-active' : ''}}" data-range="today" bindtap="onSelectRange">今天</view>
+          <view id="range-7d" class="chip chip-sm {{range === '7d' ? 'chip-active' : ''}}" data-range="7d" bindtap="onSelectRange">近7天</view>
+          <view id="range-30d" class="chip chip-sm {{range === '30d' ? 'chip-active' : ''}}" data-range="30d" bindtap="onSelectRange">近30天</view>
+          <view id="range-custom" wx:if="{{range === 'custom' && customStartDate}}" class="chip chip-sm chip-active">📅 {{customStartDate}}~{{customEndDate}}</view>
+          <picker id="range-date" mode="date" value="{{specificDate}}" bindchange="onPickDate">
+            <view class="chip chip-sm {{range === 'date' ? 'chip-active' : ''}}">📅 {{range === 'date' ? specificDate : '选日期'}}</view>
+          </picker>
+        </view>
+      </scroll-view>
+    </view>
+
+    <!-- 分类筛选（单行横向滑动，释放首屏空间） -->
+    <view class="filter-scroll-wrap">
+      <scroll-view scroll-x="true" class="filter-scroll" show-scrollbar="{{false}}" scroll-into-view="{{categoryScrollIntoView}}">
+        <view class="filter-scroll-inner">
+          <view
+            wx:for="{{categories}}"
+            wx:key="key"
+            id="cat-{{item.key}}"
+            class="chip chip-sm {{category === item.key ? 'chip-active' : ''}}"
+            data-key="{{item.key}}"
+            bindtap="onSelectCategory"
+          >{{item.icon}} {{item.label}}</view>
+        </view>
+      </scroll-view>
+    </view>
+
+    <!-- 按家人筛选（出现多个记录角色时展示） -->
+    <scroll-view wx:if="{{availableRoles.length > 1}}" scroll-x="true" class="filter-scroll" show-scrollbar="{{false}}">
+      <view class="filter-scroll-inner">
+        <view class="chip chip-sm {{roleFilter === 'all' ? 'chip-active' : ''}}" data-role="all" bindtap="onSelectRole">👥 全部家人</view>
+        <view
+          wx:for="{{availableRoles}}"
+          wx:key="*this"
+          class="chip chip-sm {{roleFilter === item ? 'chip-active' : ''}}"
+          data-role="{{item}}"
+          bindtap="onSelectRole"
+        >👤 {{item}}</view>
+      </view>
+    </scroll-view>
+  </view>
+
+  <view class="stats-bar">
+    <view class="stats-left">
+      <text class="card-subtitle">共匹配 {{totalCount}} 条</text>
+      <text wx:if="{{hasActiveFilter}}" class="reset-filter-link" bindtap="resetAllFilters">重置筛选</text>
+    </view>
+    <view class="stats-right">
+      <text wx:if="{{totalCount > 0}}" class="copy-list-link" bindtap="copyFilteredRecords">📋 复制明细</text>
+      <text class="summary-jump-link" bindtap="goSummary">📊 成长小结 ›</text>
+    </view>
+  </view>
+
+  <view wx:if="{{!loading && groups.length === 0}}" class="card empty-state">
+    当前筛选条件下暂无历史记录，试着切换时间或分类看看吧 📅
+  </view>
+
+  <!-- 全部且无搜索词时：先展示各分类数据概览卡片，点卡片直达该类明细 -->
+  <block wx:if="{{showOverviewMode && categoryOverviews.length > 0}}">
+    <view class="overview-grid">
+      <view
+        wx:for="{{categoryOverviews}}"
+        wx:key="key"
+        class="overview-card {{item.hasAlert ? 'overview-card-alert' : ''}}"
+        data-key="{{item.key}}"
+        bindtap="onSelectCategory"
+      >
+        <view class="overview-card-head">
+          <text class="overview-card-name">{{item.icon}} {{item.label}}</text>
+          <text class="overview-card-arrow">明细 ›</text>
+        </view>
+        <view class="overview-card-metric {{item.hasAlert ? 'overview-metric-alert' : ''}}">{{item.metricText}}</view>
+        <view class="overview-card-sub">{{item.subMetric}}</view>
+        <view class="overview-card-latest">{{item.latestText}}</view>
+      </view>
+    </view>
+
+    <view class="timeline-toggle-btn" bindtap="toggleTimelineExpand">
+      {{timelineExpanded ? '收起混合时间轴明细 ▴' : '📋 查看混合时间轴明细（共 ' + totalCount + ' 条）▾'}}
+    </view>
+  </block>
+
+  <block wx:if="{{!showOverviewMode || timelineExpanded}}">
+    <view wx:for="{{groups}}" wx:key="dateKey" class="card day-card">
+      <view class="day-head">
+        <text class="day-title">{{item.dateLabel}}</text>
+        <text class="pill pill-gray">共 {{item.count}} 条</text>
+      </view>
+      <view wx:if="{{item.dayStatsText}}" class="day-stats">{{item.dayStatsText}}</view>
+
+      <view wx:for="{{item.items}}" wx:for-item="rec" wx:key="_id" class="hist-row">
+        <view class="hist-top">
+          <view class="hist-title-wrap">
+            <text class="pill {{rec.badgeClass}}">{{rec.icon}} {{rec.categoryLabel}}</text>
+            <text class="hist-title">{{rec.title}}</text>
+          </view>
+          <text class="hist-time">{{rec.timeText}}</text>
+        </view>
+        <view wx:if="{{rec.detail}}" class="hist-detail">{{rec.detail}}</view>
+        <view wx:if="{{rec.subNote}}" class="hist-note">{{rec.subNote}}</view>
+        <view wx:if="{{rec.photos && rec.photos.length > 0}}" class="photo-thumb-row">
+          <image
+            wx:for="{{rec.photos}}"
+            wx:for-item="imgUrl"
+            wx:key="*this"
+            src="{{imgUrl}}"
+            mode="aspectFill"
+            class="photo-thumb"
+            data-urls="{{rec.photos}}"
+            data-current="{{imgUrl}}"
+            bindtap="onPreviewPhotos"
+          />
+        </view>
+        <view class="hist-foot">
+          <text class="card-subtitle">{{rec.creatorRole}}记录</text>
+          <view class="hist-foot-actions">
+            <text class="edit-jump-link" data-id="{{rec._id}}" data-type="{{rec.type}}" bindtap="goRecordModule">{{rec.type === 'bath' || rec.type === 'supplement' || rec.type === 'special' ? '修改' : '去修改 ›'}}</text>
+            <text class="delete-link" data-id="{{rec._id}}" bindtap="confirmDelete">删除</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{hasMore}}" class="load-more-btn" bindtap="loadMore">
+      加载更多（剩余 {{remaining}} 条）
+    </view>
+  </block>
+</view>
+
+<!-- 编辑护理记录弹窗 -->
+<view wx:if="{{editModal === 'bath'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeEditModal">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">✏️ 修改护理记录</text>
+      <text class="modal-close" bindtap="closeEditModal">关闭</text>
+    </view>
+    <view class="form-item">
+      <text class="form-label">护理项目（可多选）</text>
+      <view class="chip-group">
+        <view
+          wx:for="{{careItems}}"
+          wx:key="name"
+          class="chip {{bathItemMap[item.name] ? 'chip-active' : ''}}"
+          data-name="{{item.name}}"
+          bindtap="onBathToggleItem"
+        >{{item.icon}} {{item.name}}</view>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">参考水温（选填）</text>
+      <view class="chip-group">
+        <view wx:for="{{bathWaterTemps}}" wx:key="*this" class="chip {{bathForm.waterTemp === item ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="onBathSelectTemp">{{item}}</view>
+      </view>
+    </view>
+    <view class="form-row-2">
+      <view class="form-item half">
+        <text class="form-label">日期</text>
+        <picker mode="date" value="{{bathForm.date}}" data-field="date" bindchange="onBathInput"><view class="picker-box">{{bathForm.date}}</view></picker>
+      </view>
+      <view class="form-item half">
+        <text class="form-label">时间</text>
+        <picker mode="time" value="{{bathForm.time}}" data-field="time" bindchange="onBathInput"><view class="picker-box">{{bathForm.time}}</view></picker>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">备注（选填）</text>
+      <input class="form-input" placeholder="例如：擦了保湿霜、剪了手指甲" value="{{bathForm.note}}" data-field="note" bindinput="onBathInput" />
+    </view>
+    <button class="btn-primary" bindtap="submitBathEdit">保存修改</button>
+  </view>
+</view>
+
+<!-- 编辑补剂记录弹窗 -->
+<view wx:if="{{editModal === 'supplement'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeEditModal">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">✏️ 修改补剂记录</text>
+      <text class="modal-close" bindtap="closeEditModal">关闭</text>
+    </view>
+    <view class="form-item">
+      <text class="form-label">补剂名称 *</text>
+      <input class="form-input" placeholder="例如：维生素AD / 益生菌 / DHA" value="{{suppForm.name}}" data-field="name" bindinput="onSuppInput" />
+    </view>
+    <view class="form-item">
+      <text class="form-label">剂量（选填）</text>
+      <input class="form-input" placeholder="例如：1粒 / 1袋" value="{{suppForm.dosage}}" data-field="dosage" bindinput="onSuppInput" />
+    </view>
+    <view class="form-row-2">
+      <view class="form-item half">
+        <text class="form-label">日期</text>
+        <picker mode="date" value="{{suppForm.date}}" data-field="date" bindchange="onSuppInput"><view class="picker-box">{{suppForm.date}}</view></picker>
+      </view>
+      <view class="form-item half">
+        <text class="form-label">时间</text>
+        <picker mode="time" value="{{suppForm.time}}" data-field="time" bindchange="onSuppInput"><view class="picker-box">{{suppForm.time}}</view></picker>
+      </view>
+    </view>
+    <button class="btn-primary" bindtap="submitSuppEdit">保存修改</button>
+  </view>
+</view>
+
+<!-- 编辑特殊事项弹窗 -->
+<view wx:if="{{editModal === 'special'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeEditModal">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">✏️ 修改特殊事项</text>
+      <text class="modal-close" bindtap="closeEditModal">关闭</text>
+    </view>
+    <view class="form-item">
+      <text class="form-label">事项分类</text>
+      <view class="chip-group">
+        <view
+          wx:for="{{specialCategories}}"
+          wx:key="key"
+          class="chip chip-sm {{specialForm.category === item.key ? 'chip-active' : ''}}"
+          data-val="{{item.key}}"
+          bindtap="onSpecialSelectCat"
+        >{{item.icon}} {{item.key}}</view>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">事项标题 *</text>
+      <input class="form-input" value="{{specialForm.title}}" data-field="title" bindinput="onSpecialInput" />
+    </view>
+    <view class="form-row-2">
+      <view class="form-item half">
+        <text class="form-label">日期</text>
+        <picker mode="date" value="{{specialForm.date}}" data-field="date" bindchange="onSpecialInput"><view class="picker-box">{{specialForm.date}}</view></picker>
+      </view>
+      <view class="form-item half">
+        <text class="form-label">时间</text>
+        <picker mode="time" value="{{specialForm.time}}" data-field="time" bindchange="onSpecialInput"><view class="picker-box">{{specialForm.time}}</view></picker>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">详细说明（选填）</text>
+      <textarea class="form-textarea" auto-height maxlength="500" value="{{specialForm.note}}" data-field="note" bindinput="onSpecialInput" />
+    </view>
+    <button class="btn-primary" bindtap="submitSpecialEdit">保存修改</button>
+  </view>
+</view>

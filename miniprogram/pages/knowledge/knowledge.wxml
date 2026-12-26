@@ -1,0 +1,543 @@
+<nav-bar title="{{pageTitle}}" showBack="{{true}}" />
+<view class="kb-page {{elderMode ? 'elder-mode' : ''}}">
+  <!-- 顶部 3 板块快捷切换（从今日页单一入口进入时隐藏） -->
+  <view wx:if="{{!singleTabMode}}" class="kb-top-tabs">
+    <view class="kb-top-tab {{activeTab === 'maternal' ? 'kb-top-tab-active' : ''}}" data-tab="maternal" bindtap="switchMainTab">🍼 育儿问答</view>
+    <view class="kb-top-tab {{activeTab === 'early_ed' ? 'kb-top-tab-active' : ''}}" data-tab="early_ed" bindtap="switchMainTab">🧩 今日陪玩</view>
+    <view class="kb-top-tab {{activeTab === 'english' ? 'kb-top-tab-active' : ''}}" data-tab="english" bindtap="switchMainTab">🎵 今日英语</view>
+  </view>
+
+  <!-- 搜索框 + 快捷大字模式开关 -->
+  <view class="search-top-row">
+    <view class="search-box" style="flex: 1; margin-bottom: 0;">
+      <text class="search-icon">🔍</text>
+      <input
+        class="search-input"
+        placeholder="{{activeTab === 'maternal' ? '搜问题：发烧、拉肚子、几天没拉、卡喉...' : activeTab === 'early_ed' ? '搜五大能区或早教法：蒙氏、剪刀、双足跳、感统...' : '搜SSS歌曲或口语：Wheels、Peekaboo、刷牙、吃饭...'}}"
+        value="{{keyword}}"
+        bindinput="onSearchInput"
+      />
+      <text wx:if="{{keyword}}" class="search-clear" bindtap="clearSearch">×</text>
+    </view>
+    <view class="elder-quick-pill {{elderMode ? 'elder-quick-pill-on' : ''}}" bindtap="toggleElderMode">
+      {{elderMode ? '👴 大字已开' : '👴 大字'}}
+    </view>
+  </view>
+
+  <!-- ================= 1. 母婴知识库 ================= -->
+  <block wx:if="{{activeTab === 'maternal'}}">
+    <view class="quick-ask-wrap" wx:if="{{!keyword}}">
+      <text class="quick-ask-label">高频提问：</text>
+      <view class="chip-group">
+        <view wx:for="{{quickQuestions}}" wx:key="*this" class="quick-q-pill" data-q="{{item}}" bindtap="tapQuickQuestion">{{item}}</view>
+      </view>
+    </view>
+
+    <view class="filter-scroll-row">
+      <view class="chip-group">
+        <view wx:for="{{qaTopics}}" wx:key="*this" class="chip {{!onlyFavorites && activeTopic === item ? 'chip-active' : ''}}" data-topic="{{item}}" bindtap="selectTopic">{{item}}</view>
+        <view class="chip {{onlyFavorites ? 'chip-active' : ''}}" bindtap="toggleFavFilter">⭐ 收藏({{favoriteIds.length}})</view>
+      </view>
+    </view>
+
+    <view wx:if="{{qaList.length === 0}}" class="card empty-state">
+      <view>当前筛选下没有匹配的问答 🔍</view>
+      <view wx:if="{{onlyFavorites || activeTopic !== '全部' || keyword}}" class="qa-reset-link" bindtap="resetQAFilters">清空筛选，查看全部问答</view>
+    </view>
+
+    <view wx:for="{{qaList}}" wx:key="id" class="card qa-card" data-id="{{item.id}}" bindtap="openQADetail">
+      <view class="qa-head">
+        <view class="chip-group" style="gap: 8rpx;">
+          <text class="pill pill-warm kb-mini-pill">{{item.topic}}</text>
+          <text class="pill pill-blue kb-mini-pill">{{item.ageRange}}</text>
+        </view>
+        <text class="fav-star" data-id="{{item.id}}" catchtap="toggleFavorite">{{item.isFav ? '⭐' : '☆'}}</text>
+      </view>
+      <view class="qa-question"><text class="qa-q-tag">Q</text> {{item.question}}</view>
+      <view class="qa-answer-box">
+        <text class="qa-a-tag">答</text>
+        <text class="qa-answer-text">{{item.quickAnswer}}</text>
+      </view>
+      <view class="qa-more">点击查看 1-2-3 实操步骤与就医提醒 ›</view>
+    </view>
+  </block>
+
+  <!-- ================= 2. 每日早教（首屏老人友好今日陪玩 + 底部折叠儿保五大能区量表） ================= -->
+  <block wx:if="{{activeTab === 'early_ed'}}">
+    <!-- 首屏：今日陪玩指南（无搜索词时展示，打开就能照着玩，支持整体换一组 & 单项换玩法） -->
+    <block wx:if="{{!keyword}}">
+      <view class="card play-hero">
+        <view class="play-hero-head">
+          <view class="daily-hero-title play-hero-title">✨ 今日陪玩指南</view>
+          <view class="rotate-btn" bindtap="rotateTodayPlayGuides">🔄 换一组</view>
+        </view>
+        <view class="play-hero-meta">
+          <text class="play-stage-pill">{{matchedStageLabel}}</text>
+          <text class="play-hero-sub">5 个方向 · 每天陪玩 10 分钟</text>
+        </view>
+        <view class="play-hero-tip">💡 家里随手拿道具，每个能力配 3 套玩法，随时点「换个玩法」或「换一组」</view>
+      </view>
+
+      <view wx:for="{{todayPlayGuides}}" wx:key="id" class="card play-guide-card">
+        <view class="guide-top">
+          <view class="chip-group" style="gap: 8rpx;">
+            <text class="pill pill-warm kb-mini-pill">{{item.plainDomain}}</text>
+            <text wx:if="{{item.stageBadge}}" class="pill {{item.isAchieved ? 'pill-green' : 'pill-blue'}} kb-mini-pill">{{item.stageBadge}}</text>
+            <text class="variant-pill">{{item.variantLabel}}</text>
+            <text class="swap-variant-btn" data-id="{{item.id}}" bindtap="swapSinglePracticeVariant">🔀 换个玩法</text>
+          </view>
+          <view class="milestone-toggle {{item.isAchieved ? 'milestone-toggle-done' : ''}}" data-id="{{item.id}}" bindtap="toggleMilestoneAchieved">{{item.isAchieved ? '✓ 已掌握' : '标掌握'}}</view>
+        </view>
+
+        <view class="practice-head" style="margin-top: 14rpx;">
+          <view class="play-big-title">{{item.activityTitle}}</view>
+          <view
+            class="checkin-btn {{item.isDoneToday ? 'checkin-btn-done' : ''}}"
+            data-domain="{{item.domain}}"
+            data-title="{{item.activityTitle}}"
+            data-duration="{{item.durationMin}}"
+            data-method="{{item.methodTag}}"
+            data-done="{{item.isDoneToday}}"
+            bindtap="checkInEarlyPractice"
+          >{{item.isDoneToday ? '✅ 玩过了' : '玩过了 ✓'}}</view>
+        </view>
+
+        <view class="play-step-block">
+          <view class="play-line"><text class="play-line-lbl">🧰 家里拿：</text>{{item.props}}</view>
+          <view class="play-line" style="margin-top: 10rpx;"><text class="play-line-lbl">👆 怎么玩：</text></view>
+          <view wx:for="{{item.steps}}" wx:for-item="st" wx:key="*this" class="play-step-item">{{index + 1}}. {{st}}</view>
+          <view class="play-script-box">🗣️ 顺口跟娃说：{{item.parentScript}}</view>
+        </view>
+      </view>
+
+      <!-- 底部折叠入口：父母/儿保体检参考 -->
+      <view class="card std-collapse-bar" bindtap="toggleStdReference">
+        <view>
+          <view class="std-collapse-title">📋 父母 / 儿保参考：按月龄查五大能区量表与预警征</view>
+          <view class="card-subtitle" style="margin-top: 4rpx;">参考卫健委 WS/T 580-2017 · 今日已覆盖 {{todayDomainDoneCount}}/5 个能区</view>
+        </view>
+        <text class="std-collapse-arrow">{{showStdReference ? '收起 ▲' : '展开 ▼'}}</text>
+      </view>
+    </block>
+
+    <!-- 父母/儿保参考完整量表（默认折叠；搜索时自动展开） -->
+    <block wx:if="{{showStdReference || keyword}}">
+      <view class="card std-hero">
+        <view class="std-hero-top">
+          <view>
+            <view class="daily-hero-title">📋 {{selectedStageLabel}} · 五大能区量表</view>
+            <view class="card-subtitle" style="margin-top: 4rpx;">参考卫健委《0岁～6岁儿童发育行为评估量表》</view>
+          </view>
+          <view wx:if="{{selectedMonth !== matchedMonth}}" class="back-month-btn" bindtap="jumpToBabyMonth">回到宝宝月龄</view>
+          <view wx:else class="pill pill-green kb-mini-pill">今日已练 {{todayDomainDoneCount}}/5 项</view>
+        </view>
+
+        <scroll-view scroll-x class="month-scroll" enable-flex>
+          <view class="month-list">
+            <view wx:for="{{stageTabs}}" wx:key="month" class="month-pill {{selectedMonth === item.month ? 'month-pill-active' : ''}}" data-month="{{item.month}}" bindtap="selectStageMonth">
+              <text>{{item.shortLabel}}</text>
+              <text wx:if="{{item.month === matchedMonth}}" class="month-dot">●</text>
+            </view>
+          </view>
+        </scroll-view>
+
+        <view class="chip-group" style="margin-top: 16rpx;">
+          <view class="chip {{earlyDomainFilter === '全部' ? 'chip-active' : ''}}" data-domain="全部" bindtap="selectEarlyDomain">全部五大项</view>
+          <view wx:for="{{officialDomains}}" wx:key="key" class="chip {{earlyDomainFilter === item.key ? 'chip-active' : ''}}" data-domain="{{item.key}}" bindtap="selectEarlyDomain">{{item.label}}</view>
+        </view>
+      </view>
+
+      <view wx:if="{{keyword}}" class="search-tip">跨月龄检索“{{keyword}}”，找到 {{earlyItems.length}} 项能区能力与互动练习</view>
+      <view wx:if="{{earlyItems.length === 0}}" class="card empty-state">未找到匹配项，试试清空搜索词或切换月龄 🔍</view>
+
+      <view wx:for="{{earlyItems}}" wx:key="id" class="card domain-card">
+        <view class="guide-top">
+          <view class="chip-group" style="gap: 8rpx;">
+            <text class="pill pill-warm" style="padding: 4rpx 14rpx; font-size: 21rpx;">{{item.domain}}</text>
+            <text class="pill pill-blue" style="padding: 4rpx 14rpx; font-size: 21rpx;">{{item.methodTag}}</text>
+            <text wx:if="{{keyword}}" class="pill pill-gray" style="padding: 4rpx 12rpx; font-size: 20rpx;">{{item.stageLabel}}</text>
+            <text class="swap-variant-btn" data-id="{{item.id}}" bindtap="swapSinglePracticeVariant">🔀 {{item.variantLabel}}</text>
+          </view>
+          <text class="card-subtitle">{{item.durationMin}}分钟</text>
+        </view>
+
+        <view class="std-goal-box">
+          <view class="std-goal-head">
+            <text class="std-goal-label">📌 本月应达能力（量表参考）</text>
+            <view class="milestone-toggle {{item.isAchieved ? 'milestone-toggle-done' : ''}}" data-id="{{item.id}}" bindtap="toggleMilestoneAchieved">{{item.isAchieved ? '✓ 已达标' : '标记达标'}}</view>
+          </view>
+          <view class="std-goal-text">{{item.standardGoal}}</view>
+        </view>
+
+        <view class="practice-head">
+          <view class="practice-title">🎯 配套练习：{{item.activityTitle}}</view>
+          <view class="checkin-btn {{item.isDoneToday ? 'checkin-btn-done' : ''}}" data-domain="{{item.domain}}" data-title="{{item.activityTitle}}" data-duration="{{item.durationMin}}" data-method="{{item.methodTag}}" data-done="{{item.isDoneToday}}" bindtap="checkInEarlyPractice">{{item.isDoneToday ? '✅ 今日已练' : '练过了 ✓'}}</view>
+        </view>
+
+        <view class="guide-props">🧰 居家道具：{{item.props}}</view>
+        <view class="guide-script">🗣️ 家长引导话术：{{item.parentScript}}</view>
+        <view class="guide-steps-preview">
+          <view wx:for="{{item.steps}}" wx:for-item="st" wx:key="*this" class="guide-step-line">{{index + 1}}. {{st}}</view>
+        </view>
+      </view>
+
+      <view wx:if="{{!keyword && selectedWarningSign}}" class="card warning-card">
+        <view class="warning-title">🩺 发育预警征与居家参考说明</view>
+        <view class="warning-text">{{selectedWarningSign}}</view>
+        <view class="warning-note">注：家庭对照仅作日常养育引导与发育观察，不能替代专业儿保科医师临床评估；若发现某能区明显落后请及时就医评估。</view>
+      </view>
+    </block>
+  </block>
+
+  <!-- ================= 3. 英语启蒙知识库（分阶段儿歌互动播放 + 每日3步） ================= -->
+  <block wx:if="{{activeTab === 'english'}}">
+    <!-- 分阶段英文儿歌互动卡 -->
+    <view class="card sss-hero">
+      <view class="daily-hero-head" style="margin-bottom: 12rpx;">
+        <view>
+          <text class="daily-hero-title">🎵 英文启蒙分阶段歌单</text>
+          <view class="card-subtitle">{{selectedSssStageInfo.label}}</view>
+        </view>
+        <view wx:if="{{!keyword}}" class="rotate-btn rotate-btn-eng" bindtap="rotateSssPlaylist">🔄 换一组</view>
+      </view>
+
+      <view class="sss-stage-summary">{{selectedSssStageInfo.summary}}</view>
+
+      <!-- 4 个发展阶段切换 -->
+      <view class="chip-group" style="margin-bottom: 18rpx;">
+        <view
+          wx:for="{{sssStages}}"
+          wx:key="key"
+          class="chip {{selectedSssStageKey === item.key ? 'chip-active' : ''}}"
+          data-key="{{item.key}}"
+          bindtap="selectSssStage"
+        >
+          {{item.shortLabel}}{{item.key === matchedSssStageKey ? ' ●' : ''}}
+        </view>
+      </view>
+
+      <!-- 今日建议播放 3 首（无搜索词时） -->
+      <block wx:if="{{!keyword}}">
+        <view class="sss-subhead">
+          <text class="sss-subhead-title">今日建议播放执行（3 首）</text>
+          <text class="sss-toggle-link" bindtap="toggleShowAllSss">{{showAllSssInStage ? '收起全部曲目' : '查看本阶段全部(' + stageSssSongs.length + '首) ›'}}</text>
+        </view>
+
+        <view wx:for="{{dailySssPlaylist}}" wx:key="id" class="sss-song-row">
+          <view class="sss-song-info" data-id="{{item.id}}" bindtap="openSssPlayer">
+            <view class="sss-song-title-row">
+              <text class="sss-song-title">{{item.title}}</text>
+              <text wx:if="{{item.roleTag}}" class="pill pill-warm kb-mini-pill">{{item.roleTag}}</text>
+              <text wx:if="{{item.isDoneToday}}" class="pill pill-green kb-mini-pill">✓ 今日已听</text>
+              <text wx:if="{{item.hasAudio}}" class="pill pill-blue kb-mini-pill">🎵 已绑音频</text>
+            </view>
+            <view class="sss-song-sub">{{item.zhTitle}} · {{item.playCountHint}}{{item.stageBadge ? ' · ' + item.stageBadge : ''}}</view>
+            <view class="sss-song-focus">🎯 {{item.devFocus}}</view>
+          </view>
+          <view class="sss-row-actions">
+            <view class="play-exec-btn" data-id="{{item.id}}" bindtap="openSssPlayer">▶ 播放</view>
+            <view class="mastery-mini-btn {{item.isMastered ? 'mastery-mini-done' : ''}}" data-id="{{item.id}}" bindtap="toggleSssMastered">{{item.isMastered ? '✓ 已听熟' : '标听熟'}}</view>
+          </view>
+        </view>
+      </block>
+
+      <!-- 展开该阶段全部曲目 / 或跨阶段搜索结果 -->
+      <block wx:if="{{showAllSssInStage || keyword}}">
+        <view wx:if="{{keyword}}" class="sss-subhead" style="margin-top: 8rpx;">
+          <text class="sss-subhead-title">儿歌曲库检索结果（{{stageSssSongs.length}} 首）</text>
+        </view>
+        <view wx:else class="sss-subhead" style="margin-top: 18rpx; padding-top: 14rpx; border-top: 2rpx dashed #DCEAF8;">
+          <text class="sss-subhead-title">本阶段完整儿歌曲目</text>
+        </view>
+
+        <view wx:if="{{stageSssSongs.length === 0}}" class="empty-state" style="padding: 24rpx 0;">未找到匹配的儿歌曲目</view>
+        <view wx:for="{{stageSssSongs}}" wx:key="id" class="sss-song-row">
+          <view class="sss-song-info" data-id="{{item.id}}" bindtap="openSssPlayer">
+            <view class="sss-song-title-row">
+              <text class="sss-song-title">{{item.title}}</text>
+              <text wx:if="{{item.isDoneToday}}" class="pill pill-green kb-mini-pill">✓ 已听</text>
+              <text wx:if="{{item.hasAudio}}" class="pill pill-blue kb-mini-pill">🎵 音频</text>
+            </view>
+            <view class="sss-song-sub">{{item.zhTitle}} · {{item.scene}} · {{item.playCountHint}}</view>
+          </view>
+          <view class="sss-row-actions">
+            <view class="play-exec-btn" data-id="{{item.id}}" bindtap="openSssPlayer">▶ 播放</view>
+            <view class="mastery-mini-btn {{item.isMastered ? 'mastery-mini-done' : ''}}" data-id="{{item.id}}" bindtap="toggleSssMastered">{{item.isMastered ? '✓ 已听熟' : '标听熟'}}</view>
+          </view>
+        </view>
+      </block>
+    </view>
+
+    <!-- 今日英语 3 步微互动 -->
+    <view wx:if="{{!keyword}}" class="card daily-eng-hero">
+      <view class="daily-hero-head">
+        <view>
+          <text class="daily-hero-title">✨ 今日英语 3 步微互动</text>
+          <view class="card-subtitle">每天 15~20 分钟：听歌 + 说话 + 玩一次</view>
+        </view>
+        <view class="rotate-btn rotate-btn-eng" bindtap="rotateEnglishPlan">🔄 换一组</view>
+      </view>
+
+      <view wx:for="{{dailyEnglishPlan}}" wx:key="id" class="eng-guide-item">
+        <view class="guide-top">
+          <view class="chip-group" style="gap: 8rpx;">
+            <text class="pill pill-blue kb-mini-pill">{{item.stepLabel}}</text>
+            <text class="pill pill-gray kb-mini-pill">{{item.scene}} · {{item.durationMin}}分</text>
+          </view>
+          <view class="eng-card-actions">
+            <view wx:if="{{item.sssSongId}}" class="song-jump-btn" data-id="{{item.sssSongId}}" bindtap="openSssPlayer">▶ 播儿歌</view>
+            <view class="mastery-mini-btn {{item.isMastered ? 'mastery-mini-done' : ''}}" data-id="{{item.id}}" bindtap="togglePhraseMastered">{{item.isMastered ? '✓ 已听懂' : '标听懂'}}</view>
+            <view
+              class="checkin-btn {{item.isDoneToday ? 'checkin-btn-done' : ''}}"
+              data-mode="{{item.mode}}"
+              data-resource="{{item.resource}}"
+              data-title="{{item.title}}"
+              data-duration="{{item.durationMin}}"
+              data-words="{{item.targetWords}}"
+              data-done="{{item.isDoneToday}}"
+              bindtap="checkInEnglishGuide"
+            >{{item.isDoneToday ? '✅ 已完成' : '完成了 ✓'}}</view>
+          </view>
+        </view>
+        <view class="guide-title">{{item.title}}</view>
+        <view class="eng-res-tag">🎧 推荐资源：{{item.resource}}</view>
+
+        <view class="eng-lines-box">
+          <view wx:for="{{item.lines}}" wx:for-item="ln" wx:key="en" class="eng-line" data-text="{{ln.en}}" bindtap="copyEnglishLine">
+            <view class="eng-en">{{ln.en}}</view>
+            <view class="eng-zh">{{ln.zh}}</view>
+            <view class="eng-act">🎬 配合动作：{{ln.action}}</view>
+          </view>
+        </view>
+        <view class="guide-props">💡 实操贴士：{{item.tip}}</view>
+      </view>
+    </view>
+
+    <!-- 全部生活英语互动库 -->
+    <view class="card">
+      <view class="card-title-row" style="margin-bottom: 14rpx;">
+        <text class="card-title">全部生活英语互动库</text>
+        <text class="card-subtitle">共 {{englishGuideList.length}} 项</text>
+      </view>
+      <view class="chip-group" style="margin-bottom: 12rpx;">
+        <view wx:for="{{englishKinds}}" wx:key="*this" class="chip {{englishKind === item ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="setEnglishKind">{{item}}</view>
+      </view>
+      <view class="chip-group" style="margin-bottom: 20rpx;">
+        <view wx:for="{{englishScenes}}" wx:key="*this" class="chip {{englishScene === item ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="setEnglishScene">{{item}}</view>
+      </view>
+
+      <view wx:if="{{englishGuideList.length === 0}}" class="empty-state">当前筛选下暂无英语互动</view>
+      <view wx:for="{{englishGuideList}}" wx:key="id" class="guide-list-item">
+        <view class="guide-top">
+          <view class="chip-group" style="gap: 8rpx;">
+            <text class="pill pill-blue kb-mini-pill">{{item.kind}}</text>
+            <text class="pill pill-gray kb-mini-pill">{{item.scene}} · {{item.durationMin}}分</text>
+          </view>
+          <view class="eng-card-actions">
+            <view wx:if="{{item.sssSongId}}" class="song-jump-btn" data-id="{{item.sssSongId}}" bindtap="openSssPlayer">▶ 播儿歌</view>
+            <view class="mastery-mini-btn {{item.isMastered ? 'mastery-mini-done' : ''}}" data-id="{{item.id}}" bindtap="togglePhraseMastered">{{item.isMastered ? '✓ 已听懂' : '标听懂'}}</view>
+            <view
+              class="checkin-btn {{item.isDoneToday ? 'checkin-btn-done' : ''}}"
+              data-mode="{{item.mode}}"
+              data-resource="{{item.resource}}"
+              data-title="{{item.title}}"
+              data-duration="{{item.durationMin}}"
+              data-words="{{item.targetWords}}"
+              data-done="{{item.isDoneToday}}"
+              bindtap="checkInEnglishGuide"
+            >{{item.isDoneToday ? '✅ 已完成' : '完成了 ✓'}}</view>
+          </view>
+        </view>
+        <view class="guide-title">{{item.title}}</view>
+        <view class="eng-lines-box" style="margin-top: 12rpx;">
+          <view wx:for="{{item.lines}}" wx:for-item="ln" wx:key="en" class="eng-line" data-text="{{ln.en}}" bindtap="copyEnglishLine">
+            <view class="eng-en">{{ln.en}}</view>
+            <view class="eng-zh">{{ln.zh}}（{{ln.action}}）</view>
+          </view>
+        </view>
+      </view>
+    </view>
+  </block>
+</view>
+
+<!-- 英文儿歌播放与陪玩执行弹窗 -->
+<view wx:if="{{activeSssSong}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeSssPlayer" catchtouchmove="noop">
+  <view class="modal-sheet reader-sheet" catchtap="noop">
+    <view class="reader-top">
+      <view class="chip-group" style="gap: 8rpx;">
+        <text class="pill pill-blue">🎵 英文启蒙儿歌</text>
+        <text class="pill pill-warm">{{activeSssSong.scene}}</text>
+        <view class="mastery-mini-btn {{activeSssMastered ? 'mastery-mini-done' : ''}}" data-id="{{activeSssSong.id}}" bindtap="toggleSssMastered">{{activeSssMastered ? '✓ 已听熟' : '标听熟'}}</view>
+      </view>
+      <text class="modal-close" bindtap="closeSssPlayer">关闭</text>
+    </view>
+
+    <view class="reader-title" style="margin-bottom: 6rpx;">{{activeSssSong.title}}</view>
+    <view class="card-subtitle" style="margin-bottom: 18rpx;">{{activeSssSong.zhTitle}} · 建议{{activeSssSong.playCountHint}} · {{activeSssSong.devFocus}}</view>
+
+    <!-- 音频播放器 / 陪玩执行计时器面板 -->
+    <view class="player-panel">
+      <block wx:if="{{sssAudioUrl}}">
+        <view class="player-transport-row">
+          <view class="player-skip-btn" bindtap="prevSssSong">⏮ 上一首</view>
+          <view class="player-main-btn" bindtap="toggleAudioPlay">
+            {{sssPlayingAudio ? '⏸ 暂停播放' : '▶ 播放（息屏可用）'}}
+          </view>
+          <view class="player-skip-btn" bindtap="nextSssSong">下一首 ⏭</view>
+        </view>
+        <view class="player-mode-row">
+          <view class="player-loop-btn {{sssPlayMode === 'single' ? 'player-loop-on' : ''}}" bindtap="toggleAudioLoop">
+            {{sssPlayMode === 'playlist' ? '📃 顺播本阶段' : '🔁 单曲循环'}}
+          </view>
+          <view class="player-loop-btn {{sssSleepTimerLabel ? 'player-loop-on' : ''}}" bindtap="cycleSleepTimer">
+            {{sssSleepTimerLabel ? '🌙 ' + sssSleepTimerLabel : '⏱ 定时停止'}}
+          </view>
+        </view>
+        <view wx:if="{{sssAudioDurSec > 0}}" class="player-slider-row">
+          <text class="player-slider-time">{{sssAudioPosText}}</text>
+          <slider
+            class="player-slider"
+            min="0"
+            max="{{sssAudioDurSec}}"
+            value="{{sssAudioCurSec}}"
+            activeColor="#417DB8"
+            backgroundColor="#DDE8F5"
+            block-size="14"
+            bindchanging="onSliderChanging"
+            bindchange="onSeekAudio"
+          />
+          <text class="player-slider-time">{{sssAudioDurText}}</text>
+        </view>
+        <view class="player-time-row">
+          <text class="card-subtitle">{{sssAudioIsCloudAuto ? '☁️ 云存储自动匹配' : '🎵 已绑定音频'}}</text>
+          <text class="card-subtitle">今日已听：{{sssTimerText}}</text>
+        </view>
+        <!-- 弹窗内同步歌词轻量条 -->
+        <view wx:if="{{sssPlayingAudio && currentLyric}}" class="lyric-sync-strip">
+          <view class="lyric-progress-track">
+            <view class="lyric-progress-fill" style="width: {{sssAudioPct}}%;"></view>
+          </view>
+          <view class="lyric-strip-en">🎵 {{currentLyric.en}}</view>
+          <view wx:if="{{currentLyric.nextEn}}" class="lyric-strip-zh">下一句：{{currentLyric.nextEn}}</view>
+          <view wx:elif="{{currentLyric.zh}}" class="lyric-strip-zh">{{currentLyric.zh}}</view>
+        </view>
+        <view class="player-bind-links">
+          <text class="bind-link" bindtap="toggleUrlBinder">云存储/链接设置</text>
+          <text class="bind-link" bindtap="bindAudioFromChat">更换MP3</text>
+          <text wx:if="{{!sssAudioIsCloudAuto}}" class="bind-link" bindtap="clearAudioBinding">解绑音频</text>
+          <text wx:if="{{sssCloudBaseReady}}" class="bind-link" bindtap="clearSssCloudBase">清除云目录</text>
+        </view>
+      </block>
+
+      <block wx:else>
+        <view class="timer-top">
+          <view>
+            <view class="timer-label">陪听/跟唱执行计时</view>
+            <view class="timer-clock">{{sssTimerText}}</view>
+          </view>
+          <view class="timer-btns">
+            <view class="player-main-btn" bindtap="toggleTimer">{{sssTimerRunning ? '⏸ 暂停' : '▶ 开始计时'}}</view>
+            <view class="timer-reset-btn" bindtap="resetTimer">重置</view>
+          </view>
+        </view>
+        <view class="player-helper-row">
+          <view class="helper-pill" bindtap="toggleUrlBinder">☁️ 绑定云存储目录(一次全通)</view>
+          <view class="helper-pill" bindtap="bindAudioFromChat">📎 从微信聊天选MP3</view>
+          <view class="helper-pill" bindtap="copySssSongTitle">📋 复制歌名</view>
+        </view>
+      </block>
+
+      <view wx:if="{{showUrlBinder}}" class="url-binder-box">
+        <input class="form-input" placeholder="粘贴云存储音频目录中任意一首 File ID（自动匹配全29首）或 mp3 链接" value="{{bindUrlInput}}" bindinput="onBindUrlInput" />
+        <view style="display: flex; gap: 12rpx; margin-top: 12rpx;">
+          <button class="btn-secondary" style="flex: 1;" bindtap="saveBindUrl">保存并匹配音频</button>
+          <button wx:if="{{sssCloudBaseReady}}" class="btn-secondary" style="width: 190rpx; color: #D64545;" bindtap="clearSssCloudBase">清除云目录</button>
+        </view>
+      </view>
+    </view>
+
+    <!-- 亲子歌词与配合动作提词卡 -->
+    <view class="reader-block" style="background: #F6FAFE;">
+      <view class="reader-block-title" style="color: #2B4C6F;">🎬 边听边做动作（提词卡）</view>
+      <view wx:for="{{activeSssSong.keyLyrics}}" wx:key="en" class="eng-line {{sssPlayingAudio && activeLyricIndex === index ? 'eng-line-active' : ''}}">
+        <view class="eng-en">{{item.en}}</view>
+        <view class="eng-zh">{{item.zh}}</view>
+        <view class="eng-act">👉 动作：{{item.action}}</view>
+      </view>
+    </view>
+
+    <view class="reader-block reader-pitfall">
+      <view class="reader-block-title">💡 家长执行小贴士</view>
+      <view class="reader-li">{{activeSssSong.playTip}}</view>
+      <view class="reader-li" style="margin-top: 6rpx; color: #8C633E;">核心高频词：{{activeSssSong.targetWords}}</view>
+    </view>
+
+    <button class="btn-primary" bindtap="finishSssExecution">✓ 结束播放并记入今日磨耳朵</button>
+  </view>
+</view>
+
+<!-- 母婴 Q&A 详情弹窗 -->
+<view wx:if="{{activeQA}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeQADetail" catchtouchmove="noop">
+  <view class="modal-sheet reader-sheet" catchtap="noop">
+    <view class="reader-top">
+      <view class="chip-group" style="gap: 8rpx;">
+        <text class="pill pill-warm">{{activeQA.topic}}</text>
+        <text class="pill pill-blue">{{activeQA.ageRange}}</text>
+      </view>
+      <text class="modal-close" bindtap="closeQADetail">关闭</text>
+    </view>
+
+    <view class="reader-title">Q: {{activeQA.question}}</view>
+
+    <view class="reader-block reader-key">
+      <view class="reader-block-title">💡 直接结论</view>
+      <view class="reader-li">{{activeQA.quickAnswer}}</view>
+    </view>
+
+    <view class="reader-block reader-steps">
+      <view class="reader-block-title">📌 家里这样操作（1-2-3步）</view>
+      <view wx:for="{{activeQA.steps}}" wx:key="*this" class="reader-li">{{index + 1}}. {{item}}</view>
+    </view>
+
+    <view wx:if="{{activeQA.avoid.length > 0}}" class="reader-block reader-pitfall">
+      <view class="reader-block-title">⚠️ 注意不要这样做</view>
+      <view wx:for="{{activeQA.avoid}}" wx:key="*this" class="reader-li">• {{item}}</view>
+    </view>
+
+    <view wx:if="{{activeQA.redFlag}}" class="reader-block reader-alert">
+      <view class="reader-block-title">🚨 什么时候必须去医院</view>
+      <view class="reader-li">{{activeQA.redFlag}}</view>
+    </view>
+
+    <view class="reader-actions">
+      <button class="btn-secondary reader-btn" data-id="{{activeQA.id}}" bindtap="toggleFavorite">
+        {{activeQAIsFav ? '⭐ 已收藏' : '☆ 收藏问答'}}
+      </button>
+      <button class="btn-primary reader-btn" bindtap="copyQAShare">
+        📋 复制给家人看
+      </button>
+    </view>
+  </view>
+</view>
+
+<!-- 底部悬浮：播放中同步歌词轻量条（收起弹窗后仍持续显示当前歌词） -->
+<view wx:if="{{playingSong && !activeSssSong}}" class="floating-lyric-bar {{elderMode ? 'floating-lyric-elder' : ''}}" bindtap="reopenPlayingSong">
+  <view class="lyric-progress-track floating-progress">
+    <view class="lyric-progress-fill" style="width: {{sssAudioPct}}%;"></view>
+  </view>
+  <view class="floating-lyric-main">
+    <view class="floating-lyric-body">
+      <view class="floating-lyric-head">
+        <text class="floating-song-tag">🎵 {{playingSong.title}}</text>
+        <text class="floating-song-time">{{sssAudioPosText}}</text>
+      </view>
+      <view class="floating-lyric-en">{{currentLyric ? currentLyric.en : playingSong.zhTitle}}</view>
+      <view wx:if="{{currentLyric && currentLyric.nextEn}}" class="floating-lyric-zh">下一句：{{currentLyric.nextEn}}</view>
+      <view wx:elif="{{currentLyric && currentLyric.zh}}" class="floating-lyric-zh">{{currentLyric.zh}}{{currentLyric.action ? ' · 👉 ' + currentLyric.action : ''}}</view>
+    </view>
+    <view class="floating-lyric-btns">
+      <view class="floating-ctrl-btn" catchtap="toggleAudioPlay">{{sssPlayingAudio ? '⏸' : '▶'}}</view>
+      <view class="floating-close-btn" catchtap="stopFloatingPlayer">×</view>
+    </view>
+  </view>
+</view>

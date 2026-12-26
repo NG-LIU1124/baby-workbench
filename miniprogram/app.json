@@ -1,0 +1,66 @@
+{
+  "pages": [
+    "pages/home/home",
+    "pages/health/health",
+    "pages/learn/learn",
+    "pages/plan/plan",
+    "pages/family/family",
+    "pages/knowledge/knowledge",
+    "pages/history/history",
+    "pages/summary/summary",
+    "pages/dressing/dressing"
+  ],
+  "window": {
+    "navigationStyle": "custom",
+    "backgroundColor": "#FAF7F2",
+    "backgroundTextStyle": "dark",
+    "navigationBarBackgroundColor": "#FAF7F2",
+    "navigationBarTitleText": "宝宝成长工作台",
+    "navigationBarTextStyle": "black"
+  },
+  "usingComponents": {
+    "nav-bar": "/components/nav-bar/index"
+  },
+  "tabBar": {
+    "custom": true,
+    "color": "#8C857B",
+    "selectedColor": "#F28C5A",
+    "backgroundColor": "#FFFFFF",
+    "borderStyle": "white",
+    "list": [
+      {
+        "pagePath": "pages/home/home",
+        "text": "今日"
+      },
+      {
+        "pagePath": "pages/health/health",
+        "text": "喂养"
+      },
+      {
+        "pagePath": "pages/learn/learn",
+        "text": "启蒙"
+      },
+      {
+        "pagePath": "pages/plan/plan",
+        "text": "健康"
+      },
+      {
+        "pagePath": "pages/family/family",
+        "text": "家庭"
+      }
+    ]
+  },
+  "requiredBackgroundModes": [
+    "audio"
+  ],
+  "permission": {
+    "scope.userLocation": {
+      "desc": "用于自动匹配所在城市的实时天气与宝宝穿衣建议"
+    }
+  },
+  "requiredPrivateInfos": [
+    "getLocation"
+  ],
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

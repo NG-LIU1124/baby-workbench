@@ -1,0 +1,1413 @@
+<nav-bar title="宝宝成长工作台" />
+<view class="page-container {{elderMode ? 'elder-mode' : ''}}">
+  <!-- 云同步 / 本地演示 / 离线缓存提示条 -->
+  <view wx:if="{{!isCloudMode && !needsOnboarding}}" class="demo-banner">
+    <text class="demo-banner-text">当前为本地演示模式（含样例数据）· 在 config.js 填入云环境ID即可全家同步</text>
+  </view>
+  <view wx:if="{{isCloudMode && isOfflineSnapshot && !needsOnboarding}}" class="demo-banner offline-banner">
+    <text class="demo-banner-text">📡 当前网络较弱，正在展示最近一次同步的只读缓存数据</text>
+  </view>
+
+  <!-- 首次使用云同步时的建家/加入引导 -->
+  <view wx:if="{{needsOnboarding}}" class="card onboard-card">
+    <view class="onboard-hero">
+      <text class="onboard-emoji">👶</text>
+      <view class="onboard-title">欢迎来到宝宝成长工作台</view>
+      <view class="onboard-sub">创建家庭后可生成邀请码，爸爸妈妈、爷爷奶奶一起同步记录</view>
+    </view>
+
+    <view class="seg-tabs">
+      <view class="seg-tab {{onboardTab === 'create' ? 'seg-tab-active' : ''}}" data-tab="create" bindtap="switchOnboardTab">创建宝宝家庭</view>
+      <view class="seg-tab {{onboardTab === 'join' ? 'seg-tab-active' : ''}}" data-tab="join" bindtap="switchOnboardTab">输入邀请码加入</view>
+    </view>
+
+    <block wx:if="{{onboardTab === 'create'}}">
+      <view class="form-item">
+        <text class="form-label">宝宝小名 *</text>
+        <input class="form-input" placeholder="例如：小团子" value="{{onboardForm.name}}" data-field="name" bindinput="onOnboardInput" />
+      </view>
+      <view class="form-item">
+        <text class="form-label">宝宝性别</text>
+        <view class="chip-group">
+          <view class="chip {{onboardForm.gender === 'boy' ? 'chip-active' : ''}}" data-gender="boy" bindtap="onOnboardGender">👦 男宝</view>
+          <view class="chip {{onboardForm.gender === 'girl' ? 'chip-active' : ''}}" data-gender="girl" bindtap="onOnboardGender">👧 女宝</view>
+        </view>
+      </view>
+      <view class="form-item">
+        <text class="form-label">出生日期</text>
+        <picker mode="date" value="{{onboardForm.birthDate}}" data-field="birthDate" bindchange="onOnboardInput">
+          <view class="picker-box">
+            <text>{{onboardForm.birthDate}}</text>
+            <text class="card-subtitle">点击修改</text>
+          </view>
+        </picker>
+      </view>
+    </block>
+
+    <block wx:else>
+      <view class="form-item">
+        <text class="form-label">家庭邀请码 *</text>
+        <input class="form-input" type="text" maxlength="20" placeholder="请输入家人分享的邀请码，如 K7M9-X4P2-Q8R5" value="{{onboardForm.inviteCode}}" data-field="inviteCode" bindinput="onOnboardInput" />
+      </view>
+    </block>
+
+    <view class="form-item">
+      <text class="form-label">我是宝宝的</text>
+      <view class="chip-group">
+        <view wx:for="{{roles}}" wx:key="*this" class="chip {{onboardForm.role === item ? 'chip-active' : ''}}" data-role="{{item}}" bindtap="onOnboardRole">{{item}}</view>
+      </view>
+    </view>
+
+    <button class="btn-primary" bindtap="submitOnboarding">
+      {{onboardTab === 'create' ? '创建并进入工作台' : '加入家庭并同步'}}
+    </button>
+  </view>
+
+  <!-- 主工作台（4大清爽功能区） -->
+  <block wx:if="{{!needsOnboarding}}">
+    <!-- 1. 宝宝基本信息 + 轻量生长/天气条 -->
+    <view class="card hero-card">
+      <view class="hero-top">
+        <view class="hero-avatar">
+          <image wx:if="{{heroAvatarUrl}}" src="{{heroAvatarUrl}}" mode="aspectFill" class="hero-avatar-img" />
+          <text wx:else>{{baby.gender === 'girl' ? '👧' : '👦'}}</text>
+        </view>
+        <view class="hero-identity">
+          <view class="hero-name-row">
+            <text class="hero-name">{{baby.name || '宝宝'}}</text>
+            <text wx:if="{{ageText}}" class="pill pill-warm hero-age-pill">{{ageText}}</text>
+          </view>
+        </view>
+        <view class="hero-role-wrap">
+          <text class="pill pill-gray hero-role-pill">{{currentRole}} · {{memberCount}}人</text>
+          <view class="hero-elder-btn {{elderMode ? 'hero-elder-btn-on' : ''}}" bindtap="toggleElderMode">
+            {{elderMode ? '👴 大字已开' : '👴 大字'}}
+          </view>
+        </view>
+      </view>
+
+      <view class="hero-growth-bar">
+        <view class="hero-growth-left" bindtap="goHealthGrowth">
+          <text class="hero-growth-icon">📏</text>
+          <text class="hero-growth">{{latestGrowthText}}</text>
+          <text class="hero-growth-arrow">›</text>
+        </view>
+        <text class="hero-measure-btn" data-type="growth" bindtap="openModal">+ 记测量</text>
+      </view>
+
+      <view wx:if="{{weather && dressingAdvice}}" class="hero-weather-bar" bindtap="goHealthDressing">
+        <view class="hero-weather-left">
+          <text class="hero-weather-city">{{weather.weatherIcon}} {{weather.city}} {{weather.minTemp}}~{{weather.maxTemp}}℃</text>
+          <text class="hero-weather-tag" style="color: {{dressingAdvice.levelColor}}; background: {{dressingAdvice.levelBg}};">{{dressingAdvice.levelTag}}</text>
+        </view>
+        <text class="hero-weather-more">穿衣 ›</text>
+      </view>
+      <view wx:else class="hero-weather-bar" bindtap="goHealthDressing">
+        <text class="hero-weather-empty">🌤️ 今日天气与穿衣建议</text>
+        <text class="hero-weather-more">查看 ›</text>
+      </view>
+    </view>
+
+    <!-- 后台磨耳朵播放小条 -->
+    <view wx:if="{{bgPlayback && bgPlayback.isPlaying}}" class="bg-audio-strip" bindtap="onOpenBgAudioPlayer">
+      <view class="bg-audio-info">
+        <text class="bg-audio-title">🎵 正在磨耳朵：{{bgPlayback.songTitle || '英文儿歌'}}</text>
+        <text class="bg-audio-sub">今日已累计 {{bgPlayback.todayText}} · 点此回播放器</text>
+      </view>
+      <text class="bg-audio-stop" catchtap="onStopBgAudio">停止</text>
+    </view>
+
+    <!-- 2. 今日待办与提醒（无待办或提醒时自动隐藏，有事项时自动显示） -->
+    <view wx:if="{{todayReminders.hasItems}}" class="card reminder-card">
+      <view class="home-sec-head">
+        <view class="rem-head-left">
+          <text class="home-sec-title">📌 今日待办与提醒</text>
+          <text
+            wx:if="{{todayReminders.isSickPeriod}}"
+            class="pill pill-blue rem-count-pill"
+            bindtap="onDismissSickPeriod"
+          >🩺 生病护理期</text>
+          <text wx:if="{{todayReminders.alertCount > 0}}" class="pill pill-red rem-count-pill">需观察 {{todayReminders.alertCount}}</text>
+          <text wx:if="{{todayReminders.todoCount > 0}}" class="pill pill-warm rem-count-pill">待办 {{todayReminders.todoCount}}</text>
+        </view>
+        <view class="rem-head-right">
+          <text class="home-sec-pill-link" bindtap="openTodoListModal">全部待办</text>
+          <text class="home-sec-link" data-type="todo" bindtap="openModal">+ 记待办</text>
+        </view>
+      </view>
+
+      <!-- 生病期 3 秒直达体温/用药/排尿入口 -->
+      <view wx:if="{{todayReminders.isSickPeriod || feverAlert}}" class="sick-quick-bar">
+        <text class="sick-quick-btn sick-quick-temp" bindtap="goQuickPlanTemp">🌡️ + 记体温/用药</text>
+        <text class="sick-quick-btn sick-quick-urine" bindtap="goQuickPlanUrine">💧 + 记排尿</text>
+      </view>
+
+      <block wx:for="{{visibleReminders}}" wx:key="uid">
+        <view
+          wx:if="{{item.kind === 'alert'}}"
+          class="rem-alert rem-alert-{{item.level}}"
+          data-tab="{{item.targetTab}}"
+          bindtap="onTapObservationAlert"
+        >
+          <view class="rem-alert-head">
+            <text class="rem-alert-title">{{item.icon}} {{item.title}}</text>
+            <view class="rem-alert-actions">
+              <text
+                wx:if="{{item.isMedicineNotice}}"
+                class="rem-notice-btn {{item.phoneNotified ? 'rem-notice-btn-done' : ''}}"
+                data-uid="{{item.uid}}"
+                catchtap="onOpenMedicineNoticeModal"
+              >{{item.phoneNotified ? '🔔 已设通知' : '🔔 手机通知'}}</text>
+              <text
+                wx:if="{{item.isSickCareAlert}}"
+                class="rem-recover-btn"
+                catchtap="onDismissSickPeriod"
+              >✓ 已痊愈</text>
+              <text wx:if="{{item.targetTab}}" class="rem-alert-arrow">查看 ›</text>
+            </view>
+          </view>
+          <view wx:if="{{item.subTag}}" class="rem-alert-subtag">{{item.subTag}}</view>
+          <view class="rem-alert-desc">{{item.text}}</view>
+        </view>
+
+        <view
+          wx:else
+          class="rem-todo-row"
+          data-id="{{item.id}}"
+          data-source="{{item.source}}"
+          data-category="{{item.category}}"
+          bindtap="onToggleHomeTodo"
+        >
+          <view class="{{item.source === 'todo' ? 'rem-todo-check' : 'rem-todo-plan-dot'}}">
+            {{item.source === 'plan' ? item.icon : ''}}
+          </view>
+          <view class="rem-todo-main">
+            <view class="rem-todo-top">
+              <text class="rem-todo-title">{{item.source === 'todo' ? item.icon + ' ' : ''}}{{item.title}}</text>
+              <view class="rem-alert-actions">
+                <text
+                  wx:if="{{item.isMedicineNotice}}"
+                  class="rem-notice-btn {{item.phoneNotified ? 'rem-notice-btn-done' : ''}}"
+                  data-uid="{{item.uid}}"
+                  catchtap="onOpenMedicineNoticeModal"
+                >{{item.phoneNotified ? '🔔 已设通知' : '🔔 手机通知'}}</text>
+                <text class="pill {{item.tagClass}}" style="padding: 2rpx 12rpx; font-size: 20rpx;">{{item.tagText}}</text>
+              </view>
+            </view>
+            <view wx:if="{{item.note}}" class="rem-todo-note">{{item.note}}</view>
+          </view>
+        </view>
+      </block>
+
+      <view wx:if="{{hiddenReminderCount > 0}}" class="rem-expand-btn" bindtap="toggleReminderExpand">
+        {{reminderExpanded ? '收起部分提醒 ▴' : '展开全部（还有 ' + hiddenReminderCount + ' 条）▾'}}
+      </view>
+    </view>
+
+    <!-- 布局排序模式提示条 -->
+    <view wx:if="{{layoutEditMode}}" class="layout-edit-bar">
+      <text class="layout-edit-text">{{layoutEditMode === 'tile' ? '✨ 点选两个项目即可互换位置' : '✨ 点各板块右上角 ↑ ↓ 调整上下顺序'}}</text>
+      <view class="layout-edit-btns">
+        <text class="layout-reset-btn" bindtap="resetHomeLayout">恢复默认</text>
+        <text class="layout-done-btn" bindtap="exitLayoutEditMode">完成 ✓</text>
+      </view>
+    </view>
+
+    <!-- 可自由调整顺序的首页5大板块（长按板块或项目可调整，仅本机生效） -->
+    <view class="home-sections">
+      <!-- 板块 A：今日记录与数据（一项一行，支持长按互换位置） -->
+      <view
+        class="card action-card {{layoutEditMode === 'section' ? 'section-sorting-card' : ''}}"
+        style="order: {{sectionOrderMap.grid}};"
+      >
+        <view class="home-sec-head" bindlongpress="onLongPressSection">
+          <text class="home-sec-title">⚡ 今日记录与数据</text>
+          <view wx:if="{{layoutEditMode === 'section'}}" class="sec-sort-btns">
+            <text class="sec-move-btn {{sectionOrderMap.grid === 0 ? 'sec-move-disabled' : ''}}" data-section="grid" catchtap="moveSectionUp">↑</text>
+            <text class="sec-move-btn {{sectionOrderMap.grid === 5 ? 'sec-move-disabled' : ''}}" data-section="grid" catchtap="moveSectionDown">↓</text>
+          </view>
+          <view wx:else class="grid-head-right">
+            <text wx:if="{{!todayReminders.hasItems && totalTodoCount > 0}}" class="home-sec-pill-link" catchtap="openTodoListModal">待办({{allPendingTodos.length}})</text>
+            <text wx:if="{{!todayReminders.hasItems}}" class="home-sec-link" data-type="todo" catchtap="openModal">+ 待办</text>
+            <text wx:if="{{elderMode}}" class="home-sec-pill-link" catchtap="openLayoutSortPicker">调顺序</text>
+            <text wx:else class="home-sec-sub">长按调顺序</text>
+          </view>
+        </view>
+
+        <view class="merged-grid">
+          <!-- 1. 奶量 -->
+          <view class="merged-tile-wrap" style="order: {{tileOrderMap.milk}};">
+            <view class="merged-tile" data-tile="milk" bindlongpress="onLongPressTile">
+              <view class="row-main" data-tab="milk" catchtap="goHealthTab">
+                <view class="row-icon-box icon-milk">🍼</view>
+                <view class="row-info">
+                  <view class="row-headline">
+                    <text class="row-name">奶量</text>
+                    <text class="row-val">{{todayFeedQuick.milkCount}} 次</text>
+                    <text class="row-detail-hint">明细›</text>
+                  </view>
+                </view>
+              </view>
+              <view class="row-actions">
+                <text class="row-cta row-cta-warm" data-side="单边" catchtap="onQuickMilkSide">+单边</text>
+                <text class="row-cta row-cta-warm" data-side="双边" catchtap="onQuickMilkSide">+双边</text>
+                <view wx:if="{{layoutEditMode !== 'tile' && todayFeedQuick.milkCount > 0}}" class="row-undo-btn" data-kind="milk" catchtap="onCancelQuickRecord">−</view>
+              </view>
+            </view>
+            <view wx:if="{{layoutEditMode === 'tile'}}" class="tile-sort-mask {{selectedSortTile === 'milk' ? 'tile-sort-selected' : ''}}" data-tile="milk" catchtap="onTapSortTile">
+              <text class="tile-sort-tag">{{selectedSortTile === 'milk' ? '已选 · 点目标互换' : '点此互换'}}</text>
+            </view>
+          </view>
+
+          <!-- 2. 饮水 -->
+          <view class="merged-tile-wrap" style="order: {{tileOrderMap.water}};">
+            <view class="merged-tile" data-tile="water" bindlongpress="onLongPressTile">
+              <view class="row-main" data-tab="water" catchtap="goHealthTab">
+                <view class="row-icon-box icon-water">💧</view>
+                <view class="row-info">
+                  <view class="row-headline">
+                    <text class="row-name">饮水</text>
+                    <text class="row-val">{{todayFeedQuick.waterCount}} 次</text>
+                    <text class="row-detail-hint">明细›</text>
+                  </view>
+                </view>
+              </view>
+              <view class="row-actions">
+                <text class="row-cta row-cta-blue" data-kind="water" catchtap="onQuickWaterCheckin">+1 打卡</text>
+                <view wx:if="{{layoutEditMode !== 'tile' && todayFeedQuick.waterCount > 0}}" class="row-undo-btn" data-kind="water" catchtap="onCancelQuickRecord">−</view>
+              </view>
+            </view>
+            <view wx:if="{{layoutEditMode === 'tile'}}" class="tile-sort-mask {{selectedSortTile === 'water' ? 'tile-sort-selected' : ''}}" data-tile="water" catchtap="onTapSortTile">
+              <text class="tile-sort-tag">{{selectedSortTile === 'water' ? '已选 · 点目标互换' : '点此互换'}}</text>
+            </view>
+          </view>
+
+          <!-- 3. 辅食 -->
+          <view class="merged-tile-wrap" style="order: {{tileOrderMap.diet}};">
+            <view class="merged-tile" data-tile="diet" bindlongpress="onLongPressTile">
+              <view class="row-main" data-tab="diet" catchtap="goHealthTab">
+                <view class="row-icon-box icon-diet">🍚</view>
+                <view class="row-info">
+                  <view class="row-headline">
+                    <text class="row-name">辅食</text>
+                    <text class="row-val">{{todaySummary.mealCount}} 顿</text>
+                    <text class="row-detail-hint">明细›</text>
+                  </view>
+                </view>
+              </view>
+              <view class="row-actions">
+                <text class="row-cta row-cta-warm" data-type="diet" catchtap="openModal">+ 记辅食</text>
+              </view>
+            </view>
+            <view wx:if="{{layoutEditMode === 'tile'}}" class="tile-sort-mask {{selectedSortTile === 'diet' ? 'tile-sort-selected' : ''}}" data-tile="diet" catchtap="onTapSortTile">
+              <text class="tile-sort-tag">{{selectedSortTile === 'diet' ? '已选 · 点目标互换' : '点此互换'}}</text>
+            </view>
+          </view>
+
+          <!-- 4. 睡眠 -->
+          <view class="merged-tile-wrap" style="order: {{tileOrderMap.sleep}};">
+            <view class="merged-tile {{activeSleep.running ? 'merged-sleep-active' : ''}}" data-tile="sleep" bindlongpress="onLongPressTile">
+              <view class="row-main" data-tab="sleep" catchtap="goHealthTab">
+                <view class="row-icon-box icon-sleep">😴</view>
+                <view class="row-info">
+                  <view class="row-headline">
+                    <text class="row-name">睡眠</text>
+                    <text class="row-val">{{activeSleep.running ? activeSleep.elapsedText : todaySummary.sleepText}}</text>
+                    <text class="row-detail-hint">明细›</text>
+                  </view>
+                  <view wx:if="{{activeSleep.running}}" class="row-sub-meta sleep-meta-active" catchtap="onAdjustActiveSleepStart">🌙 {{activeSleep.startTimeText}} 入睡 ✎{{activeSleep.creatorRole ? ' · ' + activeSleep.creatorRole + '开启' : ''}}</view>
+                  <view wx:elif="{{wakeWindow.text}}" class="row-sub-meta {{wakeWindow.isLong ? 'sleep-meta-warn' : ''}}">☀️ {{wakeWindow.text}}{{wakeWindow.isLong ? ' · 可准备哄睡' : ''}}</view>
+                </view>
+              </view>
+              <view class="row-actions">
+                <text class="row-cta row-cta-purple" catchtap="onToggleSleepTimer">{{activeSleep.running ? '⏹ 结束' : '▶ 开始睡'}}</text>
+                <text class="row-sub-btn" data-type="sleep" catchtap="openModal">补记</text>
+                <view wx:if="{{layoutEditMode !== 'tile' && activeSleep.running}}" class="row-undo-btn" catchtap="onCancelActiveSleep">−</view>
+              </view>
+            </view>
+            <view wx:if="{{layoutEditMode === 'tile'}}" class="tile-sort-mask {{selectedSortTile === 'sleep' ? 'tile-sort-selected' : ''}}" data-tile="sleep" catchtap="onTapSortTile">
+              <text class="tile-sort-tag">{{selectedSortTile === 'sleep' ? '已选 · 点目标互换' : '点此互换'}}</text>
+            </view>
+          </view>
+
+          <!-- 5. 排便 -->
+          <view class="merged-tile-wrap" style="order: {{tileOrderMap.poop}};">
+            <view class="merged-tile" data-tile="poop" bindlongpress="onLongPressTile">
+              <view class="row-main" data-tab="poop" catchtap="goHealthTab">
+                <view class="row-icon-box icon-poop">💩</view>
+                <view class="row-info">
+                  <view class="row-headline">
+                    <text class="row-name">排便</text>
+                    <text class="row-val">{{todaySummary.poopCount}} 次</text>
+                    <text class="row-detail-hint">明细›</text>
+                  </view>
+                </view>
+              </view>
+              <view class="row-actions">
+                <text class="row-cta row-cta-amber" catchtap="onQuickPoopCheckin">+ 打卡</text>
+                <text class="row-sub-btn" data-type="poop" catchtap="openModal">详记</text>
+                <view wx:if="{{layoutEditMode !== 'tile' && todaySummary.poopCount > 0}}" class="row-undo-btn" catchtap="onCancelTodayPoop">−</view>
+              </view>
+            </view>
+            <view wx:if="{{layoutEditMode === 'tile'}}" class="tile-sort-mask {{selectedSortTile === 'poop' ? 'tile-sort-selected' : ''}}" data-tile="poop" catchtap="onTapSortTile">
+              <text class="tile-sort-tag">{{selectedSortTile === 'poop' ? '已选 · 点目标互换' : '点此互换'}}</text>
+            </view>
+          </view>
+
+          <!-- 6. 户外 -->
+          <view class="merged-tile-wrap" style="order: {{tileOrderMap.outdoor}};">
+            <view class="merged-tile" data-tile="outdoor" bindlongpress="onLongPressTile">
+              <view class="row-main" data-tab="outdoor" catchtap="goHealthTab">
+                <view class="row-icon-box icon-outdoor">🌳</view>
+                <view class="row-info">
+                  <view class="row-headline">
+                    <text class="row-name">户外</text>
+                    <text class="row-val">{{todayOutdoor.totalMin}}/{{todayOutdoor.goalMin}}分</text>
+                    <text class="row-detail-hint">明细›</text>
+                  </view>
+                  <view class="mini-track row-progress">
+                    <view class="mini-fill mini-fill-green" style="width: {{todayOutdoor.pct}}%;"></view>
+                  </view>
+                </view>
+              </view>
+              <view class="row-actions">
+                <text class="row-cta row-cta-green" data-kind="outdoor" catchtap="onQuickOutdoorCheckin">+30分</text>
+                <text class="row-sub-btn" data-type="outdoor" catchtap="openModal">详记</text>
+                <view wx:if="{{layoutEditMode !== 'tile' && todayOutdoor.count > 0}}" class="row-undo-btn" data-kind="outdoor" catchtap="onCancelQuickRecord">−</view>
+              </view>
+            </view>
+            <view wx:if="{{layoutEditMode === 'tile'}}" class="tile-sort-mask {{selectedSortTile === 'outdoor' ? 'tile-sort-selected' : ''}}" data-tile="outdoor" catchtap="onTapSortTile">
+              <text class="tile-sort-tag">{{selectedSortTile === 'outdoor' ? '已选 · 点目标互换' : '点此互换'}}</text>
+            </view>
+          </view>
+
+          <!-- 7. 早教 -->
+          <view class="merged-tile-wrap" style="order: {{tileOrderMap.early_ed}};">
+            <view class="merged-tile" data-tile="early_ed" bindlongpress="onLongPressTile">
+              <view class="row-main" catchtap="goLearnEarly">
+                <view class="row-icon-box icon-early">🧩</view>
+                <view class="row-info">
+                  <view class="row-headline">
+                    <text class="row-name">早教</text>
+                    <text class="row-val">{{todayLearn.earlyCount}} 次</text>
+                    <text class="row-detail-hint">明细›</text>
+                  </view>
+                </view>
+              </view>
+              <view class="row-actions">
+                <text class="row-cta row-cta-green" data-tab="early_ed" catchtap="openKnowledge">今日陪玩 ›</text>
+              </view>
+            </view>
+            <view wx:if="{{layoutEditMode === 'tile'}}" class="tile-sort-mask {{selectedSortTile === 'early_ed' ? 'tile-sort-selected' : ''}}" data-tile="early_ed" catchtap="onTapSortTile">
+              <text class="tile-sort-tag">{{selectedSortTile === 'early_ed' ? '已选 · 点目标互换' : '点此互换'}}</text>
+            </view>
+          </view>
+
+          <!-- 8. 英语 -->
+          <view class="merged-tile-wrap" style="order: {{tileOrderMap.english}};">
+            <view class="merged-tile" data-tile="english" bindlongpress="onLongPressTile">
+              <view class="row-main" catchtap="goLearnEnglish">
+                <view class="row-icon-box icon-eng">🔤</view>
+                <view class="row-info">
+                  <view class="row-headline">
+                    <text class="row-name">英语</text>
+                    <text class="row-val">{{todayLearn.englishMin}}/{{todayLearn.englishGoal}}分</text>
+                    <text class="row-detail-hint">明细›</text>
+                  </view>
+                  <view class="mini-track row-progress">
+                    <view class="mini-fill" style="width: {{todayLearn.englishPct}}%;"></view>
+                  </view>
+                </view>
+              </view>
+              <view class="row-actions">
+                <text class="row-cta row-cta-blue" catchtap="onQuickEnglishCheckin">+10分</text>
+                <text class="row-sub-btn" data-tab="english" catchtap="openKnowledge">听歌›</text>
+                <view wx:if="{{layoutEditMode !== 'tile' && todayLearn.englishCount > 0}}" class="row-undo-btn" data-kind="english" catchtap="onCancelQuickRecord">−</view>
+              </view>
+            </view>
+            <view wx:if="{{layoutEditMode === 'tile'}}" class="tile-sort-mask {{selectedSortTile === 'english' ? 'tile-sort-selected' : ''}}" data-tile="english" catchtap="onTapSortTile">
+              <text class="tile-sort-tag">{{selectedSortTile === 'english' ? '已选 · 点目标互换' : '点此互换'}}</text>
+            </view>
+          </view>
+
+          <!-- 9. 绘本 -->
+          <view class="merged-tile-wrap" style="order: {{tileOrderMap.reading}};">
+            <view class="merged-tile" data-tile="reading" bindlongpress="onLongPressTile">
+              <view class="row-main" catchtap="goHistoryReading">
+                <view class="row-icon-box icon-book">📚</view>
+                <view class="row-info">
+                  <view class="row-headline">
+                    <text class="row-name">绘本</text>
+                    <text class="row-val">{{todayFeedQuick.bookCount}} 本</text>
+                    <text class="row-detail-hint">明细›</text>
+                  </view>
+                </view>
+              </view>
+              <view class="row-actions">
+                <text class="row-cta row-cta-warm" data-kind="reading" catchtap="onQuickReadingCheckin">+1本</text>
+                <text class="row-sub-btn" catchtap="openReadingModal">详记</text>
+                <view wx:if="{{layoutEditMode !== 'tile' && todayFeedQuick.bookCount > 0}}" class="row-undo-btn" data-kind="reading" catchtap="onCancelQuickRecord">−</view>
+              </view>
+            </view>
+            <view wx:if="{{layoutEditMode === 'tile'}}" class="tile-sort-mask {{selectedSortTile === 'reading' ? 'tile-sort-selected' : ''}}" data-tile="reading" catchtap="onTapSortTile">
+              <text class="tile-sort-tag">{{selectedSortTile === 'reading' ? '已选 · 点目标互换' : '点此互换'}}</text>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 板块 B：每日补剂 · 近期用药（独立卡片，长按可上下移动） -->
+      <view
+        class="card action-card {{layoutEditMode === 'section' ? 'section-sorting-card' : ''}}"
+        style="order: {{sectionOrderMap.supplement}};"
+        bindlongpress="onLongPressSection"
+      >
+        <view class="home-sec-head">
+          <view class="sec-title-tap" bindtap="openSuppDetailModal">
+            <text class="home-sec-title">{{hasRecentMedicine ? '💊 每日补剂 · 近期用药' : '💊 每日补剂'}}</text>
+            <text class="sec-detail-link">明细({{todaySuppRecords.length}}) ›</text>
+          </view>
+          <view wx:if="{{layoutEditMode === 'section'}}" class="sec-sort-btns">
+            <text class="sec-move-btn {{sectionOrderMap.supplement === 0 ? 'sec-move-disabled' : ''}}" data-section="supplement" catchtap="moveSectionUp">↑</text>
+            <text class="sec-move-btn {{sectionOrderMap.supplement === 5 ? 'sec-move-disabled' : ''}}" data-section="supplement" catchtap="moveSectionDown">↓</text>
+          </view>
+          <view wx:else class="checkin-actions">
+            <text class="home-sec-link" data-type="supplement" bindtap="openModal">+ 补剂</text>
+            <text class="home-sec-pill-link" bindtap="toggleSuppEditMode">{{suppEditMode ? '完成' : '管理'}}</text>
+          </view>
+        </view>
+        <view class="supp-chips">
+          <view wx:for="{{supplementChips}}" wx:key="key" class="supp-chip-wrap">
+            <view
+              class="supp-chip {{item.isMedicine ? (item.checked ? 'supp-chip-med-done' : 'supp-chip-med') : (item.checked ? 'supp-chip-done' : '')}}"
+              data-key="{{item.key}}"
+              bindtap="onTapSupplementChip"
+              catchlongpress="onCancelSupplementChip"
+            >
+              <text class="supp-chip-main">{{item.checked ? '✅' : (item.isMedicine ? '💊' : '+')}} {{item.name}}<text wx:if="{{item.isMedicine}}" class="supp-med-tag">用药</text><text wx:if="{{item.count > 0}}" class="care-count-tag">×{{item.count}}</text></text>
+              <text wx:if="{{item.metaText}}" class="supp-chip-meta">{{item.metaText}}</text>
+            </view>
+            <view
+              wx:if="{{suppEditMode && !item.isMedicine}}"
+              class="supp-del-badge"
+              data-name="{{item.name}}"
+              catchtap="onDeleteSupplementPreset"
+            >×</view>
+            <view
+              wx:if="{{!suppEditMode && item.count > 0}}"
+              class="care-undo-badge"
+              data-key="{{item.key}}"
+              catchtap="onCancelSupplementChip"
+            >−</view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 板块 C：今日护理（独立卡片，长按可上下移动） -->
+      <view
+        class="card action-card {{layoutEditMode === 'section' ? 'section-sorting-card' : ''}}"
+        style="order: {{sectionOrderMap.care}};"
+        bindlongpress="onLongPressSection"
+      >
+        <view class="home-sec-head">
+          <view bindtap="openBathDetailModal" style="flex: 1; min-width: 0;">
+            <view class="sec-title-tap">
+              <text class="home-sec-title">🧴 今日护理</text>
+              <text class="sec-detail-link">明细({{todayCareRecords.length}}) ›</text>
+            </view>
+            <text class="home-sec-sub checkin-subnote">{{todayCareSummary}}</text>
+          </view>
+          <view wx:if="{{layoutEditMode === 'section'}}" class="sec-sort-btns">
+            <text class="sec-move-btn {{sectionOrderMap.care === 0 ? 'sec-move-disabled' : ''}}" data-section="care" catchtap="moveSectionUp">↑</text>
+            <text class="sec-move-btn {{sectionOrderMap.care === 5 ? 'sec-move-disabled' : ''}}" data-section="care" catchtap="moveSectionDown">↓</text>
+          </view>
+          <text wx:else class="home-sec-link" data-type="bath" bindtap="openModal">+ 详记</text>
+        </view>
+        <view class="care-chips-grid">
+          <view wx:for="{{todayCareChips}}" wx:key="name" class="bath-chip-wrap">
+            <view
+              class="bath-chip {{item.done ? 'bath-chip-done' : ''}}"
+              data-name="{{item.name}}"
+              bindtap="onTapBathChip"
+              catchlongpress="onCancelBathChip"
+            >
+              <text class="supp-chip-main">{{item.done ? '✅' : item.icon}} {{item.name}}<text wx:if="{{item.count > 0}}" class="care-count-tag">×{{item.count}}</text></text>
+              <text wx:if="{{item.done}}" class="supp-chip-meta">{{item.metaText}}</text>
+            </view>
+            <view
+              wx:if="{{item.count > 0}}"
+              class="care-undo-badge"
+              data-name="{{item.name}}"
+              catchtap="onCancelBathChip"
+            >−</view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 板块 S：特殊事项记录（长按可上下移动） -->
+      <view
+        class="card action-card {{layoutEditMode === 'section' ? 'section-sorting-card' : ''}}"
+        style="order: {{sectionOrderMap.special}};"
+        bindlongpress="onLongPressSection"
+      >
+        <view class="home-sec-head">
+          <view class="sec-title-tap" bindtap="goHistorySpecial">
+            <text class="home-sec-title">🌟 特殊事项</text>
+            <text class="sec-detail-link">全部({{specialTotalCount}}) ›</text>
+          </view>
+          <view wx:if="{{layoutEditMode === 'section'}}" class="sec-sort-btns">
+            <text class="sec-move-btn {{sectionOrderMap.special === 0 ? 'sec-move-disabled' : ''}}" data-section="special" catchtap="moveSectionUp">↑</text>
+            <text class="sec-move-btn {{sectionOrderMap.special === 5 ? 'sec-move-disabled' : ''}}" data-section="special" catchtap="moveSectionDown">↓</text>
+          </view>
+          <text wx:else class="home-sec-link" data-type="special" bindtap="openModal">+ 记事项</text>
+        </view>
+        <view wx:if="{{recentSpecials.length === 0}}" class="special-empty-bar" data-type="special" bindtap="openModal">
+          <text class="home-sec-sub">记录里程碑、摔碰意外、换奶、出牙、出行等特别的事</text>
+        </view>
+        <view wx:else class="special-mini-list">
+          <view wx:for="{{recentSpecials}}" wx:key="_id" class="special-mini-row">
+            <view class="special-mini-main">
+              <view class="special-mini-top">
+                <text class="pill pill-warm special-cat-pill">{{item.icon}} {{item.category}}</text>
+                <text class="special-mini-title">{{item.title}}</text>
+              </view>
+              <view wx:if="{{item.note}}" class="special-mini-note">{{item.note}}</view>
+              <view wx:if="{{item.displayPhotos && item.displayPhotos.length > 0}}" class="special-mini-photos">
+                <image
+                  wx:for="{{item.displayPhotos}}"
+                  wx:for-item="photoUrl"
+                  wx:key="*this"
+                  src="{{photoUrl}}"
+                  mode="aspectFill"
+                  class="special-mini-thumb"
+                  data-id="{{item._id}}"
+                  data-current="{{photoUrl}}"
+                  catchtap="onPreviewSpecialPhotos"
+                />
+              </view>
+              <view class="special-mini-foot">
+                <text class="home-sec-sub">{{item.dateLabel}} {{item.timeText}} · {{item.role}}</text>
+                <view class="special-mini-actions">
+                  <text class="detail-edit-link" data-id="{{item._id}}" bindtap="openEditSpecialRecord">修改</text>
+                  <text class="detail-del-link" data-id="{{item._id}}" bindtap="deleteSpecialRecord">删除</text>
+                </view>
+              </view>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 板块 D：育儿问答速查（长按可上下移动） -->
+      <view
+        class="card kb-qa-single {{layoutEditMode === 'section' ? 'section-sorting-card' : ''}}"
+        style="order: {{sectionOrderMap.qa}};"
+        data-tab="maternal"
+        bindtap="openKnowledge"
+        bindlongpress="onLongPressSection"
+      >
+        <view class="kb-qa-left">
+          <text class="home-sec-title">🍼 育儿问答速查</text>
+          <text class="home-sec-sub">发烧 / 腹泻 / 挑食 / 睡眠 / 卡喉急救 · 实操指南</text>
+        </view>
+        <view wx:if="{{layoutEditMode === 'section'}}" class="sec-sort-btns">
+          <text class="sec-move-btn {{sectionOrderMap.qa === 0 ? 'sec-move-disabled' : ''}}" data-section="qa" catchtap="moveSectionUp">↑</text>
+          <text class="sec-move-btn {{sectionOrderMap.qa === 5 ? 'sec-move-disabled' : ''}}" data-section="qa" catchtap="moveSectionDown">↓</text>
+        </view>
+        <text wx:else class="kb-qa-go">去查问答 ›</text>
+      </view>
+
+      <!-- 板块 E：历史记录与成长小结（长按可上下移动） -->
+      <view
+        class="card hub-strip {{layoutEditMode === 'section' ? 'section-sorting-card' : ''}}"
+        style="order: {{sectionOrderMap.hub}};"
+        bindlongpress="onLongPressSection"
+      >
+        <view wx:if="{{layoutEditMode === 'section'}}" class="home-sec-head">
+          <text class="home-sec-title">📅 历史记录 & 成长小结</text>
+          <view class="sec-sort-btns">
+            <text class="sec-move-btn {{sectionOrderMap.hub === 0 ? 'sec-move-disabled' : ''}}" data-section="hub" catchtap="moveSectionUp">↑</text>
+            <text class="sec-move-btn {{sectionOrderMap.hub === 5 ? 'sec-move-disabled' : ''}}" data-section="hub" catchtap="moveSectionDown">↓</text>
+          </view>
+        </view>
+        <view class="hub-inline-row" style="margin-top: 0;">
+          <view class="hub-btn hub-history" bindtap="openHistory">
+            <text class="hub-title">📅 历史记录 ›</text>
+            <text class="home-sec-sub">按日期 / 分类检索</text>
+          </view>
+          <view class="hub-btn hub-summary" bindtap="openSummary">
+            <text class="hub-title">📊 成长小结 ›</text>
+            <text class="home-sec-sub">今日 / 本周 / 本月</text>
+          </view>
+        </view>
+      </view>
+    </view>
+  </block>
+</view>
+
+<!-- 1. 记辅食弹窗 -->
+<view wx:if="{{activeModal === 'diet'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}">
+  <view class="diet-modal-backdrop" catchtouchmove="noop" bindtap="closeModal"></view>
+  <view class="modal-sheet diet-modal-sheet" catchtap="noop">
+    <view class="modal-header diet-modal-header" catchtouchmove="noop">
+      <text class="modal-title">🍚 记录宝宝辅食 / 水果</text>
+      <text class="modal-close" bindtap="closeModal">关闭</text>
+    </view>
+    <view class="diet-modal-scroll-wrap">
+      <scroll-view scroll-y="{{true}}" class="diet-modal-scroll">
+        <view class="diet-modal-scroll-inner">
+    <view class="form-item">
+      <view class="switch-row" style="margin-bottom: 10rpx;">
+        <text class="form-label" style="margin-bottom: 0;">餐次</text>
+        <text wx:if="{{dietForm.mealType !== '水果'}}" class="home-sec-link" bindtap="reuseLastSameMeal">↺ 复用上次{{dietForm.mealType}}</text>
+      </view>
+      <view class="chip-group">
+        <view wx:for="{{mealTypes}}" wx:key="*this" class="chip {{dietForm.mealType === item ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="onDietSelectMeal">{{item}}</view>
+      </view>
+    </view>
+    <block wx:if="{{dietForm.mealType === '水果'}}">
+      <view class="form-item">
+        <text class="form-label">常见水果快选</text>
+        <view class="chip-group">
+          <view wx:for="{{fruitPresets}}" wx:key="*this" class="chip {{dietForm.fruitName === item ? 'chip-active' : ''}}" data-field="fruitName" data-val="{{item}}" bindtap="onDietFruitSelect">{{item}}</view>
+        </view>
+        <input class="form-input" style="margin-top: 12rpx;" placeholder="或手写水果，如：车厘子 / 猕猴桃" value="{{dietForm.fruitName}}" data-field="fruitName" bindinput="onDietInput" />
+      </view>
+      <view class="form-item">
+        <text class="form-label">食用计量（可快选，也可手填数量+单位）</text>
+        <view class="fruit-unit-hint-bar">{{fruitUnitHint}}</view>
+        <view class="chip-group">
+          <view wx:for="{{fruitAmounts}}" wx:key="*this" class="chip chip-sm {{dietForm.fruitAmount === item ? 'chip-active' : ''}}" data-field="fruitAmount" data-val="{{item}}" bindtap="onDietFruitSelect">{{item}}</view>
+        </view>
+        <input class="form-input" style="margin-top: 12rpx;" placeholder="或自定义计量，如：6颗 / 半个 / 80g" value="{{dietForm.fruitAmount}}" data-field="fruitAmount" bindinput="onDietInput" />
+        <view class="unit-quick-row">
+          <text class="food-amt-label">参考单位：</text>
+          <view wx:for="{{fruitUnits}}" wx:key="*this" class="chip chip-sm" data-unit="{{item}}" bindtap="onDietFruitUnitTap">{{item}}</view>
+        </view>
+      </view>
+      <view class="form-item">
+        <text class="form-label">宝宝反应</text>
+        <view class="chip-group">
+          <view wx:for="{{fruitReactions}}" wx:key="*this" class="chip {{dietForm.fruitReaction === item ? 'chip-active' : ''}}" data-field="fruitReaction" data-val="{{item}}" bindtap="onDietFruitSelect">{{item}}</view>
+        </view>
+      </view>
+      <view class="form-item">
+        <text class="form-label">备注 / 过敏观察（选填）</text>
+        <input class="form-input" placeholder="例如：切小块自己抓着吃 / 嘴角微红" value="{{dietForm.allergyNote}}" data-field="allergyNote" bindinput="onDietInput" />
+      </view>
+    </block>
+    <block wx:else>
+      <view class="dish-auto-box">
+        <text class="form-label" style="margin-bottom: 8rpx;">🍳 菜名（选填，菜名单独记录；点右侧可一键拆分纯食材）</text>
+        <view class="dish-auto-row">
+          <input
+            class="dish-auto-input"
+            placeholder="如：番茄虾仁鸡蛋面 / 清蒸鳕鱼 / 胡萝卜牛肉软饭"
+            value="{{dietForm.dishName}}"
+            bindinput="onDietDishInput"
+          />
+          <view class="dish-auto-btn" bindtap="onDietAutoClassify">拆分食材</view>
+        </view>
+        <view wx:if="{{dishPreviewTags.length > 0}}" class="dish-preview-tags">
+          <view wx:for="{{dishPreviewTags}}" wx:key="canonical" class="pill pill-blue" style="font-size: 22rpx; padding: 4rpx 12rpx;">{{item.majorLabel}} · {{item.canonical}}</view>
+        </view>
+      </view>
+      <view class="form-item">
+        <text class="form-label">🥗 五大类食材与进食量（食材归食材，仅填纯食材名）</text>
+        <view class="food-group-editor">
+          <view
+            wx:for="{{foodCategories}}"
+            wx:key="key"
+            class="food-group-box {{dietForm.foodGroups[item.key].amount || dietForm.foodGroups[item.key].food ? 'food-group-box-active' : ''}}"
+          >
+            <view class="food-group-top">
+              <text class="food-group-name">{{item.icon}} {{item.label}}</text>
+              <input
+                class="food-group-input"
+                placeholder="{{item.placeholder}}"
+                value="{{dietForm.foodGroups[item.key].food}}"
+                data-cat="{{item.key}}"
+                bindinput="onDietGroupFoodInput"
+              />
+            </view>
+            <view class="food-group-amounts">
+              <text class="food-amt-label">进食量</text>
+              <view
+                wx:for="{{appetiteLevels}}"
+                wx:for-item="amt"
+                wx:key="*this"
+                class="chip chip-sm {{dietForm.foodGroups[item.key].amount === amt ? 'chip-active' : ''}}"
+                data-cat="{{item.key}}"
+                data-val="{{amt}}"
+                bindtap="onDietGroupAmount"
+              >{{amt}}</view>
+            </view>
+          </view>
+        </view>
+      </view>
+      <view class="form-item">
+        <text class="form-label">其他食材 / 补充说明（选填）</text>
+        <input class="form-input" placeholder="例如：配方奶180ml / 蓝莓5颗 / 汤水" value="{{dietForm.food}}" data-field="food" bindinput="onDietInput" />
+      </view>
+      <view class="form-item">
+        <text class="form-label">整顿进食量（随各大类自动推算，也可手动改）</text>
+        <view class="chip-group">
+          <view wx:for="{{appetiteLevels}}" wx:key="*this" class="chip {{dietForm.appetite === item ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="onDietSelectAppetite">{{item}}</view>
+        </view>
+      </view>
+      <view class="form-item switch-row">
+        <text class="form-label" style="margin-bottom:0;">是否首次尝试新食材？</text>
+        <switch checked="{{dietForm.isNewFood}}" color="#F28C5A" bindchange="onDietToggleNewFood" />
+      </view>
+      <view class="form-item">
+        <text class="form-label">消化或过敏观察（选填）</text>
+        <input class="form-input" placeholder="选填，有异常才填，如：嘴角微红，再观察" value="{{dietForm.allergyNote}}" data-field="allergyNote" bindinput="onDietInput" />
+      </view>
+    </block>
+    <view class="form-item">
+      <view class="switch-row" style="margin-bottom: 10rpx;">
+        <text class="form-label" style="margin-bottom: 0;">日期与时间</text>
+        <view class="quick-date-row">
+          <text class="chip chip-sm {{dietForm.date === todayStr ? 'chip-active' : ''}}" data-form="dietForm" data-offset="0" bindtap="onQuickFormDate">今天</text>
+          <text class="chip chip-sm {{dietForm.date === yesterdayStr ? 'chip-active' : ''}}" data-form="dietForm" data-offset="-1" bindtap="onQuickFormDate">昨天</text>
+        </view>
+      </view>
+      <view class="form-row-2">
+        <view class="half">
+          <picker mode="date" value="{{dietForm.date}}" data-field="date" bindchange="onDietInput"><view class="picker-box">{{dietForm.date}}</view></picker>
+        </view>
+        <view class="half">
+          <picker mode="time" value="{{dietForm.time}}" data-field="time" bindchange="onDietInput"><view class="picker-box">{{dietForm.time}}</view></picker>
+        </view>
+      </view>
+    </view>
+    <button class="btn-primary" bindtap="submitDiet">保存饮食记录</button>
+        </view>
+      </scroll-view>
+    </view>
+  </view>
+</view>
+
+<!-- 2. 记睡眠弹窗 -->
+<view wx:if="{{activeModal === 'sleep'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal" catchtouchmove="noop">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">😴 记录宝宝睡眠</text>
+      <text class="modal-close" bindtap="closeModal">关闭</text>
+    </view>
+    <view class="form-item">
+      <text class="form-label">睡眠类型</text>
+      <view class="chip-group">
+        <view wx:for="{{sleepTypes}}" wx:key="*this" class="chip {{sleepForm.sleepType === item ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="onSleepType">{{item}}</view>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">快捷推算入睡时间（当前时长：{{sleepForm.durationText}}）</text>
+      <view class="chip-group">
+        <view class="chip" data-mins="30" bindtap="onSleepQuickMinutes">30分钟</view>
+        <view class="chip" data-mins="45" bindtap="onSleepQuickMinutes">45分钟</view>
+        <view class="chip" data-mins="60" bindtap="onSleepQuickMinutes">1小时</view>
+        <view class="chip" data-mins="90" bindtap="onSleepQuickMinutes">1.5小时</view>
+        <view class="chip" data-mins="120" bindtap="onSleepQuickMinutes">2小时</view>
+        <view class="chip" data-mins="600" bindtap="onSleepQuickMinutes">夜觉10h</view>
+      </view>
+    </view>
+    <view class="form-row-2">
+      <view class="form-item half">
+        <text class="form-label">入睡日期</text>
+        <picker mode="date" value="{{sleepForm.startDate}}" data-field="startDate" bindchange="onSleepInput"><view class="picker-box">{{sleepForm.startDate}}</view></picker>
+      </view>
+      <view class="form-item half">
+        <text class="form-label">入睡时间</text>
+        <picker mode="time" value="{{sleepForm.startTime}}" data-field="startTime" bindchange="onSleepInput"><view class="picker-box">{{sleepForm.startTime}}</view></picker>
+      </view>
+    </view>
+    <view class="form-row-2">
+      <view class="form-item half">
+        <text class="form-label">醒来日期</text>
+        <picker mode="date" value="{{sleepForm.endDate}}" data-field="endDate" bindchange="onSleepInput"><view class="picker-box">{{sleepForm.endDate}}</view></picker>
+      </view>
+      <view class="form-item half">
+        <text class="form-label">醒来时间</text>
+        <picker mode="time" value="{{sleepForm.endTime}}" data-field="endTime" bindchange="onSleepInput"><view class="picker-box">{{sleepForm.endTime}}</view></picker>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">睡眠质量</text>
+      <view class="chip-group">
+        <view wx:for="{{sleepQualities}}" wx:key="*this" class="chip {{sleepForm.quality === item ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="onSleepQuality">{{item}}</view>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">备注（选填）</text>
+      <input class="form-input" placeholder="例如：中途醒过一次，拍拍睡着" value="{{sleepForm.note}}" data-field="note" bindinput="onSleepInput" />
+    </view>
+    <button class="btn-primary" bindtap="submitSleep">保存睡眠记录</button>
+  </view>
+</view>
+
+<!-- 3. 记排便弹窗 -->
+<view wx:if="{{activeModal === 'poop'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal" catchtouchmove="noop">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">💩 记录大便观察</text>
+      <text class="modal-close" bindtap="closeModal">关闭</text>
+    </view>
+    <view class="form-item">
+      <text class="form-label">性状</text>
+      <view class="chip-group">
+        <view wx:for="{{poopConsistencies}}" wx:key="*this" class="chip {{poopForm.consistency === item ? 'chip-active' : ''}}" data-field="consistency" data-val="{{item}}" bindtap="onPoopSelect">{{item}}</view>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">颜色</text>
+      <view class="chip-group">
+        <view wx:for="{{poopColors}}" wx:key="*this" class="chip {{poopForm.color === item ? 'chip-active' : ''}}" data-field="color" data-val="{{item}}" bindtap="onPoopSelect">{{item}}</view>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">排便量</text>
+      <view class="chip-group">
+        <view wx:for="{{poopAmounts}}" wx:key="*this" class="chip {{poopForm.amount === item ? 'chip-active' : ''}}" data-field="amount" data-val="{{item}}" bindtap="onPoopSelect">{{item}}</view>
+      </view>
+    </view>
+    <view class="form-item">
+      <view class="switch-row" style="margin-bottom: 10rpx;">
+        <text class="form-label" style="margin-bottom: 0;">日期与时间</text>
+        <view class="quick-date-row">
+          <text class="chip chip-sm {{poopForm.date === todayStr ? 'chip-active' : ''}}" data-form="poopForm" data-offset="0" bindtap="onQuickFormDate">今天</text>
+          <text class="chip chip-sm {{poopForm.date === yesterdayStr ? 'chip-active' : ''}}" data-form="poopForm" data-offset="-1" bindtap="onQuickFormDate">昨天</text>
+        </view>
+      </view>
+      <view class="form-row-2">
+        <view class="half">
+          <picker mode="date" value="{{poopForm.date}}" data-field="date" bindchange="onPoopInput"><view class="picker-box">{{poopForm.date}}</view></picker>
+        </view>
+        <view class="half">
+          <picker mode="time" value="{{poopForm.time}}" data-field="time" bindchange="onPoopInput"><view class="picker-box">{{poopForm.time}}</view></picker>
+        </view>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">观察备注（选填）</text>
+      <input class="form-input" placeholder="例如：小马桶自排 / 有未消化食物" value="{{poopForm.note}}" data-field="note" bindinput="onPoopInput" />
+    </view>
+    <button class="btn-primary" bindtap="submitPoop">保存排便记录</button>
+  </view>
+</view>
+
+<!-- 5. 记身高体重弹窗 -->
+<view wx:if="{{activeModal === 'growth'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal" catchtouchmove="noop">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">📏 记录身高与体重</text>
+      <text class="modal-close" bindtap="closeModal">关闭</text>
+    </view>
+    <view class="form-row-2">
+      <view class="form-item half">
+        <text class="form-label">身高（cm）</text>
+        <input class="form-input" type="digit" placeholder="例如：82.5" value="{{growthForm.heightCm}}" data-field="heightCm" bindinput="onGrowthInput" />
+      </view>
+      <view class="form-item half">
+        <text class="form-label">体重（kg）</text>
+        <input class="form-input" type="digit" placeholder="例如：11.2" value="{{growthForm.weightKg}}" data-field="weightKg" bindinput="onGrowthInput" />
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">头围（cm，选填）</text>
+      <input class="form-input" type="digit" placeholder="例如：47.8" value="{{growthForm.headCm}}" data-field="headCm" bindinput="onGrowthInput" />
+    </view>
+    <view class="form-item">
+      <text class="form-label">测量日期</text>
+      <picker mode="date" value="{{growthForm.date}}" data-field="date" bindchange="onGrowthInput"><view class="picker-box">{{growthForm.date}}</view></picker>
+    </view>
+    <view class="form-item">
+      <text class="form-label">备注（选填）</text>
+      <input class="form-input" placeholder="例如：社区医院儿保体检" value="{{growthForm.note}}" data-field="note" bindinput="onGrowthInput" />
+    </view>
+    <button class="btn-primary" bindtap="submitGrowth">保存测量记录</button>
+  </view>
+</view>
+
+<!-- 6. 自定义补剂打卡 / 编辑弹窗 -->
+<view wx:if="{{activeModal === 'supplement'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal" catchtouchmove="noop">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">{{editingSuppId ? '✏️ 修改补剂记录' : '💊 添加常驻补剂（仅补剂）'}}</text>
+      <text class="modal-close" bindtap="closeModal">关闭</text>
+    </view>
+    <view class="form-item">
+      <text class="form-label">补剂名称 *{{editingSuppId ? '' : '（保存后加入每日一键打卡，可随时删除）'}}</text>
+      <input class="form-input" placeholder="例如：益生菌 / DHA / 钙铁锌" value="{{suppForm.name}}" data-field="name" bindinput="onSuppInput" />
+    </view>
+    <view class="form-item">
+      <text class="form-label">剂量（选填）</text>
+      <input class="form-input" placeholder="例如：1袋 / 1粒 / 5ml" value="{{suppForm.dosage}}" data-field="dosage" bindinput="onSuppInput" />
+    </view>
+    <view class="form-row-2">
+      <view class="form-item half">
+        <text class="form-label">日期</text>
+        <picker mode="date" value="{{suppForm.date}}" data-field="date" bindchange="onSuppInput"><view class="picker-box">{{suppForm.date}}</view></picker>
+      </view>
+      <view class="form-item half">
+        <text class="form-label">时间</text>
+        <picker mode="time" value="{{suppForm.time}}" data-field="time" bindchange="onSuppInput"><view class="picker-box">{{suppForm.time}}</view></picker>
+      </view>
+    </view>
+    <button class="btn-primary" bindtap="submitCustomSupp">{{editingSuppId ? '保存修改' : '添加并完成今日打卡'}}</button>
+  </view>
+</view>
+
+<!-- 6B. 今日补剂明细弹窗 -->
+<view wx:if="{{activeModal === 'supp_detail'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal" catchtouchmove="noop">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">💊 今日补剂与用药明细</text>
+      <text class="modal-close" bindtap="closeModal">关闭</text>
+    </view>
+    <view wx:if="{{todaySuppRecords.length === 0}}" class="empty-state">今日暂无补剂打卡记录</view>
+    <view wx:for="{{todaySuppRecords}}" wx:key="_id" class="detail-modal-row">
+      <view class="detail-modal-top">
+        <view class="detail-modal-left">
+          <text class="pill {{item.isMedicine ? 'pill-blue' : 'pill-green'}}">{{item.isMedicine ? '用药' : '补剂'}}</text>
+          <text class="detail-modal-title">{{item.name}}</text>
+          <text wx:if="{{item.dosage}}" class="card-subtitle">{{item.dosage}}</text>
+        </view>
+        <text class="card-subtitle">{{item.timeText}}</text>
+      </view>
+      <view class="detail-modal-foot">
+        <text class="card-subtitle">{{item.role}}记录</text>
+        <view class="detail-modal-actions">
+          <text class="detail-edit-link" data-id="{{item._id}}" bindtap="openEditSuppRecord">{{item.isMedicine ? '去用药页修改' : '修改'}}</text>
+          <text class="detail-del-link" data-id="{{item._id}}" bindtap="deleteSuppRecord">删除</text>
+        </view>
+      </view>
+    </view>
+    <button class="btn-secondary" style="margin-top: 24rpx;" bindtap="goHistorySupplement">查看全部补剂历史 ›</button>
+  </view>
+</view>
+
+<!-- 9B. 今日护理明细弹窗 -->
+<view wx:if="{{activeModal === 'bath_detail'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal" catchtouchmove="noop">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">🧴 今日护理明细</text>
+      <text class="modal-close" bindtap="closeModal">关闭</text>
+    </view>
+    <view wx:if="{{todayCareRecords.length === 0}}" class="empty-state">今日暂无护理记录</view>
+    <view wx:for="{{todayCareRecords}}" wx:key="_id" class="detail-modal-row">
+      <view class="detail-modal-top">
+        <view class="detail-modal-left">
+          <text class="detail-modal-title">{{item.itemsText}}</text>
+          <text wx:if="{{item.waterTemp}}" class="pill pill-blue">{{item.waterTemp}}</text>
+        </view>
+        <text class="card-subtitle">{{item.timeText}}</text>
+      </view>
+      <view wx:if="{{item.note}}" class="card-subtitle" style="margin-top: 6rpx;">{{item.note}}</view>
+      <view class="detail-modal-foot">
+        <text class="card-subtitle">{{item.role}}记录</text>
+        <view class="detail-modal-actions">
+          <text class="detail-edit-link" data-id="{{item._id}}" bindtap="openEditBathRecord">修改</text>
+          <text class="detail-del-link" data-id="{{item._id}}" bindtap="deleteBathRecord">删除</text>
+        </view>
+      </view>
+    </view>
+    <button class="btn-secondary" style="margin-top: 24rpx;" bindtap="goHealthBath">查看全部护理历史 ›</button>
+  </view>
+</view>
+
+<!-- 12. 特殊事项弹窗 -->
+<view wx:if="{{activeModal === 'special'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal" catchtouchmove="noop">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">{{editingSpecialId ? '✏️ 编辑特殊事项' : '🌟 记录特殊事项'}}</text>
+      <text class="modal-close" bindtap="closeModal">关闭</text>
+    </view>
+    <view class="form-item">
+      <text class="form-label">事项分类</text>
+      <view class="chip-group">
+        <view
+          wx:for="{{specialCategories}}"
+          wx:key="key"
+          class="chip chip-sm {{specialForm.category === item.key ? 'chip-active' : ''}}"
+          data-val="{{item.key}}"
+          bindtap="onSpecialSelectCat"
+        >{{item.icon}} {{item.key}}</view>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">事项标题 *</text>
+      <input class="form-input" placeholder="如：长出第6颗牙 / 摔到额头 / 换3段奶粉 / 去动物园" value="{{specialForm.title}}" data-field="title" bindinput="onSpecialInput" />
+    </view>
+    <view class="form-item">
+      <view class="switch-row" style="margin-bottom: 10rpx;">
+        <text class="form-label" style="margin-bottom: 0;">日期与时间</text>
+        <view class="quick-date-row">
+          <text class="chip chip-sm {{specialForm.date === todayStr ? 'chip-active' : ''}}" data-form="specialForm" data-offset="0" bindtap="onQuickFormDate">今天</text>
+          <text class="chip chip-sm {{specialForm.date === yesterdayStr ? 'chip-active' : ''}}" data-form="specialForm" data-offset="-1" bindtap="onQuickFormDate">昨天</text>
+        </view>
+      </view>
+      <view class="form-row-2">
+        <view class="half">
+          <picker mode="date" value="{{specialForm.date}}" data-field="date" bindchange="onSpecialInput"><view class="picker-box">{{specialForm.date}}</view></picker>
+        </view>
+        <view class="half">
+          <picker mode="time" value="{{specialForm.time}}" data-field="time" bindchange="onSpecialInput"><view class="picker-box">{{specialForm.time}}</view></picker>
+        </view>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">详细说明（选填）</text>
+      <textarea class="form-textarea" auto-height maxlength="500" placeholder="记录经过、宝宝反应或后续需要观察的点" value="{{specialForm.note}}" data-field="note" bindinput="onSpecialInput" />
+    </view>
+    <view class="form-item">
+      <text class="form-label">📷 相关照片（选填，最多3张，点缩略图可预览）</text>
+      <view class="special-photo-row">
+        <view wx:for="{{specialForm.photos}}" wx:key="*this" class="special-photo-slot">
+          <image src="{{item}}" mode="aspectFill" class="special-photo-img" data-current="{{item}}" bindtap="onPreviewSpecialPhotos" />
+          <view class="special-photo-del" data-idx="{{index}}" catchtap="onRemoveSpecialPhoto">×</view>
+        </view>
+        <view wx:if="{{specialForm.photos.length < 3}}" class="special-photo-add" bindtap="onChooseSpecialPhotos">+ 照片</view>
+      </view>
+    </view>
+    <button class="btn-primary" bindtap="submitSpecial">{{editingSpecialId ? '保存修改' : '保存特殊事项'}}</button>
+  </view>
+</view>
+
+<!-- 7. 快速记备忘/待买弹窗 -->
+<view wx:if="{{activeModal === 'todo'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal" catchtouchmove="noop">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">🛒 添加待买或家庭备忘</text>
+      <text class="modal-close" bindtap="closeModal">关闭</text>
+    </view>
+    <view class="form-item">
+      <text class="form-label">分类</text>
+      <view class="chip-group">
+        <view wx:for="{{todoCategories}}" wx:key="key" class="chip {{todoForm.category === item.key ? 'chip-active' : ''}}" data-key="{{item.key}}" bindtap="onTodoCat">{{item.label}}</view>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">内容 *</text>
+      <input class="form-input" placeholder="例如：拉拉裤XL码 / 下周体检带接种本" value="{{todoForm.title}}" data-field="title" bindinput="onTodoInput" />
+    </view>
+    <view class="form-item">
+      <text class="form-label">关联日期（选填 · 设为今天会显示在首页今日待办）</text>
+      <view class="chip-group" style="margin-bottom: 12rpx;">
+        <view class="chip {{todoForm.dueDate === todayStr ? 'chip-active' : ''}}" data-mode="today" bindtap="onTodoQuickDate">今天</view>
+        <view class="chip {{todoForm.dueDate === tomorrowStr ? 'chip-active' : ''}}" data-mode="tomorrow" bindtap="onTodoQuickDate">明天</view>
+        <view class="chip {{!todoForm.dueDate ? 'chip-active' : ''}}" data-mode="none" bindtap="onTodoQuickDate">不限日期</view>
+      </view>
+      <picker mode="date" value="{{todoForm.dueDate || todayStr}}" data-field="dueDate" bindchange="onTodoInput">
+        <view class="picker-box">
+          <text>{{todoForm.dueDate || '不限日期（点此选定某天）'}}</text>
+          <text class="card-subtitle">选择日期</text>
+        </view>
+      </picker>
+    </view>
+    <view class="form-item switch-row">
+      <text class="form-label" style="margin-bottom:0;">标记为“急需 / 置顶”</text>
+      <switch checked="{{todoForm.urgent}}" color="#E55B5B" bindchange="onTodoUrgent" />
+    </view>
+    <view class="form-item">
+      <text class="form-label">补充说明（选填）</text>
+      <input class="form-input" placeholder="例如：买透气款的，家里只剩5片了" value="{{todoForm.note}}" data-field="note" bindinput="onTodoInput" />
+    </view>
+    <button class="btn-primary" bindtap="submitQuickTodo">保存到全家清单</button>
+  </view>
+</view>
+
+<!-- 8. 记户外活动弹窗 -->
+<view wx:if="{{activeModal === 'outdoor'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal" catchtouchmove="noop">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">🌳 记录宝宝户外活动</text>
+      <text class="modal-close" bindtap="closeModal">关闭</text>
+    </view>
+    <view class="form-item">
+      <text class="form-label">户外地点</text>
+      <view class="chip-group">
+        <view wx:for="{{outdoorPlaces}}" wx:key="*this" class="chip {{outdoorForm.place === item ? 'chip-active' : ''}}" data-field="place" data-val="{{item}}" bindtap="onOutdoorSelect">{{item}}</view>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">户外时长（分钟）</text>
+      <view class="chip-group" style="margin-bottom: 12rpx;">
+        <view class="chip {{outdoorForm.durationMin === '30' ? 'chip-active' : ''}}" data-field="durationMin" data-val="30" bindtap="onOutdoorSelect">30分钟</view>
+        <view class="chip {{outdoorForm.durationMin === '60' ? 'chip-active' : ''}}" data-field="durationMin" data-val="60" bindtap="onOutdoorSelect">1小时</view>
+        <view class="chip {{outdoorForm.durationMin === '90' ? 'chip-active' : ''}}" data-field="durationMin" data-val="90" bindtap="onOutdoorSelect">1.5小时</view>
+        <view class="chip {{outdoorForm.durationMin === '120' ? 'chip-active' : ''}}" data-field="durationMin" data-val="120" bindtap="onOutdoorSelect">2小时</view>
+      </view>
+      <input class="form-input" type="number" value="{{outdoorForm.durationMin}}" data-field="durationMin" bindinput="onOutdoorInput" />
+    </view>
+    <view class="form-item">
+      <text class="form-label">天气光线</text>
+      <view class="chip-group">
+        <view wx:for="{{outdoorWeathers}}" wx:key="*this" class="chip {{outdoorForm.weather === item ? 'chip-active' : ''}}" data-field="weather" data-val="{{item}}" bindtap="onOutdoorSelect">{{item}}</view>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">玩了什么（选填）</text>
+      <input class="form-input" placeholder="例如：滑滑梯、玩沙子、骑平衡车" value="{{outdoorForm.activity}}" data-field="activity" bindinput="onOutdoorInput" />
+    </view>
+    <view class="form-item">
+      <view class="switch-row" style="margin-bottom: 10rpx;">
+        <text class="form-label" style="margin-bottom: 0;">日期与时间</text>
+        <view class="quick-date-row">
+          <text class="chip chip-sm {{outdoorForm.date === todayStr ? 'chip-active' : ''}}" data-form="outdoorForm" data-offset="0" bindtap="onQuickFormDate">今天</text>
+          <text class="chip chip-sm {{outdoorForm.date === yesterdayStr ? 'chip-active' : ''}}" data-form="outdoorForm" data-offset="-1" bindtap="onQuickFormDate">昨天</text>
+        </view>
+      </view>
+      <view class="form-row-2">
+        <view class="half">
+          <picker mode="date" value="{{outdoorForm.date}}" data-field="date" bindchange="onOutdoorInput"><view class="picker-box">{{outdoorForm.date}}</view></picker>
+        </view>
+        <view class="half">
+          <picker mode="time" value="{{outdoorForm.time}}" data-field="time" bindchange="onOutdoorInput"><view class="picker-box">{{outdoorForm.time}}</view></picker>
+        </view>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">备注（选填）</text>
+      <input class="form-input" placeholder="例如：晒了太阳、运动状态很棒" value="{{outdoorForm.note}}" data-field="note" bindinput="onOutdoorInput" />
+    </view>
+    <button class="btn-primary" bindtap="submitOutdoor">保存户外记录</button>
+  </view>
+</view>
+
+<!-- 9. 记录 / 编辑日常护理弹窗 -->
+<view wx:if="{{activeModal === 'bath'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal" catchtouchmove="noop">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">{{editingBathId ? '✏️ 修改护理记录' : '🧴 记录宝宝日常护理'}}</text>
+      <text class="modal-close" bindtap="closeModal">关闭</text>
+    </view>
+    <view class="form-item">
+      <text class="form-label">护理项目（可多选）</text>
+      <view class="chip-group">
+        <view
+          wx:for="{{careItems}}"
+          wx:key="name"
+          class="chip {{bathItemMap[item.name] ? 'chip-active' : ''}}"
+          data-name="{{item.name}}"
+          bindtap="onBathToggleItem"
+        >{{item.icon}} {{item.name}}</view>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">参考水温（洗澡/洗脸时选填）</text>
+      <view class="chip-group">
+        <view wx:for="{{bathWaterTemps}}" wx:key="*this" class="chip {{bathForm.waterTemp === item ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="onBathSelectTemp">{{item}}</view>
+      </view>
+    </view>
+    <view class="form-item">
+      <view class="switch-row" style="margin-bottom: 10rpx;">
+        <text class="form-label" style="margin-bottom: 0;">日期与时间</text>
+        <view class="quick-date-row">
+          <text class="chip chip-sm {{bathForm.date === todayStr ? 'chip-active' : ''}}" data-form="bathForm" data-offset="0" bindtap="onQuickFormDate">今天</text>
+          <text class="chip chip-sm {{bathForm.date === yesterdayStr ? 'chip-active' : ''}}" data-form="bathForm" data-offset="-1" bindtap="onQuickFormDate">昨天</text>
+        </view>
+      </view>
+      <view class="form-row-2">
+        <view class="half">
+          <picker mode="date" value="{{bathForm.date}}" data-field="date" bindchange="onBathInput"><view class="picker-box">{{bathForm.date}}</view></picker>
+        </view>
+        <view class="half">
+          <picker mode="time" value="{{bathForm.time}}" data-field="time" bindchange="onBathInput"><view class="picker-box">{{bathForm.time}}</view></picker>
+        </view>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">备注（选填）</text>
+      <input class="form-input" placeholder="例如：擦了保湿霜、剪了手指甲" value="{{bathForm.note}}" data-field="note" bindinput="onBathInput" />
+    </view>
+    <button class="btn-primary" bindtap="submitBath">{{editingBathId ? '保存修改' : '保存护理记录'}}</button>
+  </view>
+</view>
+
+<!-- 10. 联动手机吃药通知弹窗 -->
+<view wx:if="{{activeModal === 'med_notice'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal" catchtouchmove="noop">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">🔔 联动手机吃药通知</text>
+      <text class="modal-close" bindtap="closeModal">关闭</text>
+    </view>
+    <view class="form-item">
+      <text class="form-label">提醒内容 *</text>
+      <input class="form-input" placeholder="例如：吃药提醒：布洛芬(美林)" value="{{medNoticeForm.title}}" data-field="title" bindinput="onMedNoticeInput" />
+    </view>
+    <view class="form-item">
+      <text class="form-label">快捷设定提醒时间</text>
+      <view class="chip-group">
+        <view class="chip chip-sm" data-mins="15" bindtap="onMedNoticeQuickDelay">15分钟后</view>
+        <view class="chip chip-sm" data-mins="30" bindtap="onMedNoticeQuickDelay">30分钟后</view>
+        <view class="chip chip-sm" data-mins="60" bindtap="onMedNoticeQuickDelay">1小时后</view>
+        <view class="chip chip-sm" data-mins="240" bindtap="onMedNoticeQuickDelay">4小时后</view>
+        <view class="chip chip-sm" data-mins="360" bindtap="onMedNoticeQuickDelay">6小时后</view>
+      </view>
+    </view>
+    <view class="form-row-2">
+      <view class="form-item half">
+        <text class="form-label">提醒日期</text>
+        <picker mode="date" value="{{medNoticeForm.date}}" data-field="date" bindchange="onMedNoticeInput">
+          <view class="picker-box">{{medNoticeForm.date}}</view>
+        </picker>
+      </view>
+      <view class="form-item half">
+        <text class="form-label">提醒时间</text>
+        <picker mode="time" value="{{medNoticeForm.time}}" data-field="time" bindchange="onMedNoticeInput">
+          <view class="picker-box">{{medNoticeForm.time}}</view>
+        </picker>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">手机弹窗时机</text>
+      <view class="chip-group">
+        <view class="chip chip-sm {{medNoticeForm.alarmOffsetMin === 0 ? 'chip-active' : ''}}" data-offset="0" bindtap="onMedNoticeOffset">到点准时弹通知</view>
+        <view class="chip chip-sm {{medNoticeForm.alarmOffsetMin === 5 ? 'chip-active' : ''}}" data-offset="5" bindtap="onMedNoticeOffset">提前5分钟</view>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">剂量 / 备注说明</text>
+      <input class="form-input" placeholder="选填，将同步显示在手机锁屏通知里" value="{{medNoticeForm.note}}" data-field="note" bindinput="onMedNoticeInput" />
+    </view>
+    <button class="btn-primary" bindtap="submitMedicinePhoneNotice">一键添加到手机通知</button>
+  </view>
+</view>
+
+<!-- 11. 绘本阅读详情弹窗 -->
+<view wx:if="{{activeModal === 'reading'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal" catchtouchmove="noop">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">📚 记录亲子绘本阅读</text>
+      <text class="modal-close" bindtap="closeModal">关闭</text>
+    </view>
+    <view class="form-item">
+      <text class="form-label">绘本名称</text>
+      <input class="form-input" placeholder="例如：小熊宝宝 / 好饿的毛毛虫" value="{{readingForm.bookTitle}}" data-field="bookTitle" bindinput="onReadingInput" />
+    </view>
+    <view class="form-item">
+      <text class="form-label">阅读本数</text>
+      <view class="chip-group" style="margin-bottom: 10rpx;">
+        <view class="chip chip-sm {{readingForm.count === '1' ? 'chip-active' : ''}}" data-val="1" bindtap="onReadingCount">1 本</view>
+        <view class="chip chip-sm {{readingForm.count === '2' ? 'chip-active' : ''}}" data-val="2" bindtap="onReadingCount">2 本</view>
+        <view class="chip chip-sm {{readingForm.count === '3' ? 'chip-active' : ''}}" data-val="3" bindtap="onReadingCount">3 本</view>
+        <view class="chip chip-sm {{readingForm.count === '5' ? 'chip-active' : ''}}" data-val="5" bindtap="onReadingCount">5 本</view>
+      </view>
+      <input class="form-input" type="number" placeholder="或输入自定义本数" value="{{readingForm.count}}" data-field="count" bindinput="onReadingInput" />
+    </view>
+    <view class="form-item">
+      <view class="switch-row" style="margin-bottom: 10rpx;">
+        <text class="form-label" style="margin-bottom: 0;">日期与时间</text>
+        <view class="quick-date-row">
+          <text class="chip chip-sm {{readingForm.date === todayStr ? 'chip-active' : ''}}" data-form="readingForm" data-offset="0" bindtap="onQuickFormDate">今天</text>
+          <text class="chip chip-sm {{readingForm.date === yesterdayStr ? 'chip-active' : ''}}" data-form="readingForm" data-offset="-1" bindtap="onQuickFormDate">昨天</text>
+        </view>
+      </view>
+      <view class="form-row-2">
+        <view class="half">
+          <picker mode="date" value="{{readingForm.date}}" data-field="date" bindchange="onReadingInput"><view class="picker-box">{{readingForm.date}}</view></picker>
+        </view>
+        <view class="half">
+          <picker mode="time" value="{{readingForm.time}}" data-field="time" bindchange="onReadingInput"><view class="picker-box">{{readingForm.time}}</view></picker>
+        </view>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">共读备注（选填）</text>
+      <input class="form-input" placeholder="例如：指认了小动物，很专注" value="{{readingForm.note}}" data-field="note" bindinput="onReadingInput" />
+    </view>
+    <button class="btn-primary" bindtap="submitReading">保存绘本记录</button>
+  </view>
+</view>
+
+<!-- 13. 结束睡眠计时确认弹窗 -->
+<view wx:if="{{activeModal === 'sleep_finish'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal" catchtouchmove="noop">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">😴 结束并保存本次睡眠</text>
+      <text class="modal-close" bindtap="closeModal">取消</text>
+    </view>
+    <view class="card-subtitle" style="margin-bottom: 16rpx;">入睡时间：{{sleepFinishForm.startTimeText}} · 时长 {{sleepFinishForm.durationText}}</view>
+    <view class="form-item">
+      <text class="form-label">睡眠类型</text>
+      <view class="chip-group">
+        <view wx:for="{{sleepTypes}}" wx:key="*this" class="chip chip-sm {{sleepFinishForm.sleepType === item ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="onSleepFinishType">{{item}}</view>
+      </view>
+    </view>
+    <view class="form-row-2">
+      <view class="form-item half">
+        <text class="form-label">醒来日期</text>
+        <picker mode="date" value="{{sleepFinishForm.endDate}}" data-field="endDate" bindchange="onSleepFinishInput"><view class="picker-box">{{sleepFinishForm.endDate}}</view></picker>
+      </view>
+      <view class="form-item half">
+        <text class="form-label">醒来时间</text>
+        <picker mode="time" value="{{sleepFinishForm.endTime}}" data-field="endTime" bindchange="onSleepFinishInput"><view class="picker-box">{{sleepFinishForm.endTime}}</view></picker>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">睡眠质量</text>
+      <view class="chip-group">
+        <view wx:for="{{sleepQualities}}" wx:key="*this" class="chip {{sleepFinishForm.quality === item ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="onSleepFinishQuality">{{item}}</view>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">备注（选填）</text>
+      <input class="form-input" placeholder="例如：睡得很沉 / 中途醒过一次" value="{{sleepFinishForm.note}}" data-field="note" bindinput="onSleepFinishInput" />
+    </view>
+    <button class="btn-primary" bindtap="confirmFinishActiveSleep">✓ 保存本次睡眠</button>
+  </view>
+</view>
+
+<!-- 14. 全部家庭待办管理弹窗 -->
+<view wx:if="{{activeModal === 'todo_list'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal" catchtouchmove="noop">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">📋 全部家庭待办（{{allPendingTodos.length}} 未完成）</text>
+      <text class="modal-close" bindtap="closeModal">关闭</text>
+    </view>
+
+    <view class="todo-list-section">
+      <view class="todo-list-sec-head">
+        <text class="form-label" style="margin-bottom: 0;">待完成（{{allPendingTodos.length}}）</text>
+        <text class="home-sec-link" data-type="todo" bindtap="openModal">+ 新增待办</text>
+      </view>
+      <view wx:if="{{allPendingTodos.length === 0}}" class="empty-state" style="padding: 20rpx 0;">所有待办都已完成啦 ✨</view>
+      <view wx:for="{{allPendingTodos}}" wx:key="_id" class="todo-list-row">
+        <view class="todo-list-left" data-id="{{item._id}}" bindtap="onToggleTodoInList">
+          <view class="todo-list-check"></view>
+          <view style="flex: 1; min-width: 0;">
+            <view class="todo-list-title">{{item.icon}} {{item.title}}<text wx:if="{{item.urgent}}" class="pill pill-red" style="margin-left: 8rpx; padding: 2rpx 10rpx; font-size: 18rpx;">急</text></view>
+            <view class="todo-list-meta">{{item.dueDate ? '日期：' + item.dueDate : '不限日期'}}{{item.note ? ' · ' + item.note : ''}}</view>
+          </view>
+        </view>
+        <text class="detail-del-link" data-id="{{item._id}}" bindtap="onDeleteTodoInList">删除</text>
+      </view>
+    </view>
+
+    <view wx:if="{{allDoneTodos.length > 0}}" class="todo-list-section">
+      <view class="todo-list-sec-head">
+        <text class="form-label" style="margin-bottom: 0;">已完成（{{allDoneTodos.length}}）</text>
+        <text class="detail-del-link" bindtap="onClearDoneTodos">清空已完成</text>
+      </view>
+      <view wx:for="{{allDoneTodos}}" wx:key="_id" class="todo-list-row todo-list-row-done">
+        <view class="todo-list-left" data-id="{{item._id}}" bindtap="onToggleTodoInList">
+          <view class="todo-list-check todo-list-check-done">✓</view>
+          <view style="flex: 1; min-width: 0;">
+            <view class="todo-list-title todo-list-title-done">{{item.icon}} {{item.title}}</view>
+            <view wx:if="{{item.dueDate}}" class="todo-list-meta">{{item.dueDate}}</view>
+          </view>
+        </view>
+        <text class="detail-del-link" data-id="{{item._id}}" bindtap="onDeleteTodoInList">删除</text>
+      </view>
+    </view>
+  </view>
+</view>
+
+<!-- 轻撤销条（一键打卡后可立即撤销，支持手动关闭与自动消失） -->
+<view wx:if="{{undoToast.visible}}" class="undo-snackbar">
+  <text class="undo-snackbar-text">✓ {{undoToast.text}}</text>
+  <view class="undo-snackbar-actions">
+    <text class="undo-snackbar-btn" catchtap="onUndoRecentCheckin">撤销</text>
+    <text class="undo-snackbar-close" catchtap="dismissUndoSnackbar">×</text>
+  </view>
+</view>

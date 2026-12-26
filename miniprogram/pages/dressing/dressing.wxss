@@ -1,0 +1,184 @@
+.weather-hero-card {
+  background: linear-gradient(135deg, #FFFFFF 0%, #EDF6FD 100%);
+  border: 2rpx solid #D4E8F8;
+}
+
+.weather-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-bottom: 18rpx;
+}
+
+.weather-city-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  background: #FFFFFF;
+  border: 2rpx solid #D4E8F8;
+  padding: 12rpx 24rpx;
+  border-radius: 999rpx;
+  font-size: 31rpx;
+  font-weight: 700;
+  color: #2E5F8A;
+  flex-shrink: 0;
+}
+
+.weather-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  flex: 1;
+}
+
+.weather-action-link {
+  font-size: 30rpx;
+  color: #417DB8;
+  background: #FFFFFF;
+  padding: 12rpx 20rpx;
+  border-radius: 999rpx;
+  border: 2rpx solid #DCEBF7;
+  white-space: nowrap;
+}
+
+.weather-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.weather-temp-wrap {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 14rpx;
+}
+
+.weather-temp {
+  font-size: 60rpx;
+  font-weight: 700;
+  color: #2C4A66;
+  line-height: 1.1;
+}
+
+.weather-range {
+  font-size: 28rpx;
+  color: #5C738A;
+}
+
+.weather-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14rpx;
+  margin-top: 14rpx;
+  font-size: 26rpx;
+  color: #5C738A;
+}
+
+.weather-source {
+  margin-top: 12rpx;
+  font-size: 24rpx;
+  color: #8296A8;
+}
+
+.dress-row {
+  padding: 16rpx 0;
+  border-bottom: 2rpx solid #F5EFE6;
+}
+
+.dress-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.dress-label {
+  display: block;
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #2D261F;
+  margin-bottom: 6rpx;
+}
+
+.dress-val {
+  display: block;
+  font-size: 31rpx;
+  color: #4A4036;
+  line-height: 1.6;
+}
+
+.dress-alert-item {
+  background: #FFF7EC;
+  border-left: 6rpx solid #F28C5A;
+  border-radius: 14rpx;
+  padding: 16rpx 18rpx;
+  margin-bottom: 14rpx;
+}
+
+.dress-alert-item:last-child {
+  margin-bottom: 0;
+}
+
+.dress-alert-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #B85B21;
+}
+
+.dress-alert-desc {
+  font-size: 31rpx;
+  color: #5C4E40;
+  margin-top: 6rpx;
+  line-height: 1.55;
+}
+
+.dress-tip-box {
+  background: #FAF7F2;
+  border-radius: 18rpx;
+  padding: 18rpx 20rpx;
+  font-size: 31rpx;
+  color: #4A4036;
+  line-height: 1.62;
+}
+
+.form-row-2 {
+  display: flex;
+  gap: 18rpx;
+}
+
+.half {
+  flex: 1;
+}
+
+.elder-mode .weather-city-btn,
+.elder-mode .weather-action-link {
+  font-size: 35rpx;
+  padding: 14rpx 24rpx;
+}
+
+.elder-mode .weather-range,
+.elder-mode .weather-metrics,
+.elder-mode .weather-source {
+  font-size: 34rpx;
+}
+
+.elder-mode .dress-label,
+.elder-mode .dress-alert-title {
+  font-size: 39rpx;
+}
+
+.elder-mode .dress-val,
+.elder-mode .dress-alert-desc,
+.elder-mode .dress-tip-box {
+  font-size: 37rpx;
+}
+
+.elder-mode .card-title-row {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12rpx;
+}

@@ -1,0 +1,650 @@
+page {
+  background-color: #FAF7F2;
+  color: #2D261F;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  font-size: 32rpx;
+  line-height: 1.6;
+  box-sizing: border-box;
+}
+
+view, text, input, textarea, button, scroll-view {
+  box-sizing: border-box;
+}
+
+.page-container {
+  padding: 24rpx 28rpx 180rpx;
+  min-height: 100vh;
+}
+
+.card {
+  background: #FFFFFF;
+  border-radius: 28rpx;
+  padding: 30rpx 28rpx;
+  margin-bottom: 24rpx;
+  box-shadow: 0 8rpx 24rpx rgba(130, 102, 74, 0.06);
+}
+
+.card-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20rpx;
+}
+
+.card-title {
+  font-size: 38rpx;
+  font-weight: 700;
+  color: #2D261F;
+}
+
+.card-subtitle {
+  font-size: 28rpx;
+  color: #6B6258;
+  line-height: 1.5;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 10rpx 20rpx;
+  border-radius: 999rpx;
+  font-size: 27rpx;
+  font-weight: 500;
+}
+
+.pill-warm {
+  background: #FFF1E8;
+  color: #D96B38;
+}
+
+.pill-green {
+  background: #EAF8F0;
+  color: #399A68;
+}
+
+.pill-blue {
+  background: #EDF4FC;
+  color: #417DB8;
+}
+
+.pill-red {
+  background: #FDECEC;
+  color: #D64545;
+}
+
+.pill-gray {
+  background: #F3EFE9;
+  color: #7A7267;
+}
+
+.btn-primary {
+  width: 100% !important;
+  min-height: 96rpx;
+  height: auto;
+  line-height: 1.35;
+  background: linear-gradient(135deg, #F59D6D 0%, #EE7C46 100%);
+  color: #FFFFFF;
+  border-radius: 999rpx;
+  font-size: 34rpx;
+  font-weight: 600;
+  text-align: center;
+  border: none;
+  padding: 22rpx 32rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: normal;
+  box-sizing: border-box;
+}
+
+.btn-primary::after {
+  border: none;
+}
+
+.btn-secondary {
+  width: 100% !important;
+  min-height: 90rpx;
+  height: auto;
+  line-height: 1.35;
+  background: #F5EFE6;
+  color: #4A4036;
+  border-radius: 999rpx;
+  font-size: 32rpx;
+  font-weight: 500;
+  text-align: center;
+  border: none;
+  padding: 20rpx 30rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: normal;
+  box-sizing: border-box;
+}
+
+.btn-secondary::after {
+  border: none;
+}
+
+.chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14rpx;
+}
+
+.chip {
+  padding: 14rpx 26rpx;
+  border-radius: 999rpx;
+  background: #F6F2EB;
+  color: #5C5248;
+  font-size: 29rpx;
+  border: 2rpx solid transparent;
+}
+
+.chip-active {
+  background: #FFF0E6;
+  color: #E06E38;
+  border-color: #F28C5A;
+  font-weight: 600;
+}
+
+.form-item {
+  margin-bottom: 24rpx;
+}
+
+.form-label {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #3E362E;
+  margin-bottom: 12rpx;
+  display: block;
+}
+
+.form-input {
+  width: 100%;
+  height: 90rpx;
+  background: #FAF7F2;
+  border: 2rpx solid #EDE5D9;
+  border-radius: 18rpx;
+  padding: 0 24rpx;
+  font-size: 32rpx;
+  color: #2D261F;
+}
+
+.form-textarea {
+  width: 100%;
+  min-height: 172rpx;
+  background: #FAF7F2;
+  border: 2rpx solid #EDE5D9;
+  border-radius: 18rpx;
+  padding: 20rpx 24rpx;
+  font-size: 32rpx;
+  color: #2D261F;
+}
+
+.picker-box {
+  height: 90rpx;
+  line-height: 86rpx;
+  background: #FAF7F2;
+  border: 2rpx solid #EDE5D9;
+  border-radius: 18rpx;
+  padding: 0 24rpx;
+  font-size: 32rpx;
+  color: #2D261F;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* 底部弹出表单遮罩 */
+.modal-mask {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(45, 36, 28, 0.45);
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.modal-sheet {
+  background: #FFFFFF;
+  border-top-left-radius: 36rpx;
+  border-top-right-radius: 36rpx;
+  padding: 32rpx 32rpx calc(180rpx + env(safe-area-inset-bottom));
+  max-height: 82vh;
+  box-sizing: border-box;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 28rpx;
+}
+
+.modal-title {
+  font-size: 38rpx;
+  font-weight: 700;
+  color: #2D261F;
+}
+
+.modal-close {
+  font-size: 30rpx;
+  color: #6B6258;
+  padding: 8rpx 16rpx;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 56rpx 24rpx;
+  color: #7A7267;
+  font-size: 30rpx;
+}
+
+/* 五大食材大类录入与展示通用样式 */
+.dish-auto-box {
+  background: #F4F9FE;
+  border: 2rpx solid #D4E8F8;
+  border-radius: 18rpx;
+  padding: 16rpx 18rpx;
+  margin-bottom: 18rpx;
+}
+
+.dish-auto-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.dish-auto-input {
+  flex: 1;
+  height: 74rpx;
+  background: #FFFFFF;
+  border: 2rpx solid #DCEBF7;
+  border-radius: 14rpx;
+  padding: 0 18rpx;
+  font-size: 28rpx;
+  color: #3E362E;
+}
+
+.dish-auto-btn {
+  background: #417DB8;
+  color: #FFFFFF;
+  font-size: 25rpx;
+  font-weight: 600;
+  padding: 14rpx 22rpx;
+  border-radius: 14rpx;
+  flex-shrink: 0;
+}
+
+.dish-preview-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx;
+  margin-top: 12rpx;
+}
+
+.food-group-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.food-group-box {
+  background: #FAF7F2;
+  border: 2rpx solid #EDE5D9;
+  border-radius: 20rpx;
+  padding: 18rpx 20rpx;
+}
+
+.food-group-box-active {
+  background: #FFF9F4;
+  border-color: #F3C4A4;
+}
+
+.food-group-top {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  margin-bottom: 14rpx;
+}
+
+.food-group-name {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #2D261F;
+  width: 148rpx;
+  flex-shrink: 0;
+}
+
+.food-group-input {
+  flex: 1;
+  height: 82rpx;
+  background: #FFFFFF;
+  border: 2rpx solid #ECE4D8;
+  border-radius: 14rpx;
+  padding: 0 18rpx;
+  font-size: 30rpx;
+  color: #2D261F;
+}
+
+.food-group-amounts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+
+.food-amt-label {
+  font-size: 28rpx;
+  color: #6B6258;
+  margin-right: 4rpx;
+}
+
+.chip-sm {
+  padding: 11rpx 22rpx;
+  font-size: 28rpx;
+}
+
+.diet-today-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14rpx;
+}
+
+.diet-today-box {
+  background: #FAF7F2;
+  border-radius: 18rpx;
+  padding: 16rpx 14rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.diet-today-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6rpx;
+}
+
+.diet-today-food {
+  font-size: 22rpx;
+  color: #6B6258;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.diet-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+  margin-top: 12rpx;
+}
+
+.diet-group-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  background: #FAF7F2;
+  border-radius: 14rpx;
+  padding: 10rpx 14rpx;
+}
+
+.diet-group-left {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex: 1;
+  min-width: 0;
+}
+
+.diet-group-tag {
+  font-size: 29rpx;
+  font-weight: 700;
+  color: #2D261F;
+  flex-shrink: 0;
+}
+
+.diet-group-food {
+  font-size: 29rpx;
+  color: #2D261F;
+  word-break: break-all;
+}
+
+.diet-group-food-muted {
+  color: #8C857B;
+}
+
+.diet-amt-pill {
+  padding: 6rpx 14rpx;
+  font-size: 25rpx;
+  flex-shrink: 0;
+}
+
+/* ================= 全局「长辈超大字模式」（原大字版已升级为新标准版，长辈版再大一档） ================= */
+.elder-mode {
+  font-size: 38rpx;
+  line-height: 1.66;
+  color: #1E1914;
+}
+
+.elder-mode .card {
+  padding: 34rpx 28rpx;
+}
+
+.elder-mode .card-title {
+  font-size: 44rpx;
+  color: #1E1914;
+}
+
+.elder-mode .card-subtitle {
+  font-size: 33rpx;
+  color: #4A4036;
+  line-height: 1.55;
+}
+
+.elder-mode .pill {
+  font-size: 32rpx;
+  padding: 12rpx 22rpx;
+}
+
+.elder-mode .chip {
+  font-size: 34rpx;
+  padding: 16rpx 28rpx;
+}
+
+.elder-mode .btn-primary {
+  font-size: 38rpx;
+  min-height: 104rpx;
+  height: auto;
+  line-height: 1.35;
+  padding: 24rpx 32rpx;
+}
+
+.elder-mode .btn-secondary {
+  font-size: 36rpx;
+  min-height: 98rpx;
+  height: auto;
+  line-height: 1.35;
+  padding: 22rpx 30rpx;
+}
+
+.elder-mode .add-mini-btn {
+  font-size: 33rpx;
+  padding: 16rpx 28rpx;
+}
+
+.elder-mode .top-tab,
+.elder-mode .kb-tab {
+  font-size: 35rpx;
+  padding: 20rpx 6rpx;
+}
+
+.elder-mode .record-body {
+  font-size: 40rpx;
+  color: #1E1914;
+  line-height: 1.55;
+}
+
+.elder-mode .record-note,
+.elder-mode .record-dur,
+.elder-mode .record-appetite {
+  font-size: 34rpx;
+  color: #3A322A;
+}
+
+.elder-mode .record-time {
+  font-size: 31rpx;
+  color: #4A4036;
+}
+
+.elder-mode .date-group-head {
+  padding: 18rpx 22rpx;
+}
+
+.elder-mode .date-group-title {
+  font-size: 38rpx;
+  color: #1E1914;
+}
+
+.elder-mode .date-group-count,
+.elder-mode .date-group-header-count {
+  font-size: 36rpx;
+  color: #D45D2A;
+}
+
+.elder-mode .date-group-header {
+  font-size: 37rpx;
+  color: #1E1914;
+  padding: 18rpx 22rpx;
+}
+
+.elder-mode .edit-link,
+.elder-mode .delete-link,
+.elder-mode .link-more,
+.elder-mode .load-more-btn {
+  font-size: 34rpx;
+}
+
+.elder-mode .empty-state {
+  font-size: 35rpx;
+  color: #4A4036;
+}
+
+.elder-mode .modal-title {
+  font-size: 42rpx;
+}
+
+.elder-mode .modal-close {
+  font-size: 35rpx;
+}
+
+.elder-mode .form-label {
+  font-size: 35rpx;
+  color: #1E1914;
+}
+
+.elder-mode .form-input,
+.elder-mode .picker-box {
+  font-size: 36rpx;
+  min-height: 100rpx;
+  height: auto;
+  line-height: 1.45;
+  padding-top: 16rpx;
+  padding-bottom: 16rpx;
+}
+
+/* 窄多列网格自动降列，用宽度换超大字大按钮 */
+.elder-mode .stat-grid,
+.elder-mode .stat-grid-4 {
+  grid-template-columns: repeat(2, 1fr) !important;
+  gap: 16rpx !important;
+}
+
+.elder-mode .stat-val {
+  font-size: 40rpx !important;
+}
+
+.elder-mode .stat-lbl {
+  font-size: 31rpx !important;
+  color: #4A4036 !important;
+}
+
+.elder-mode .domain-grid {
+  grid-template-columns: repeat(3, 1fr) !important;
+  gap: 14rpx !important;
+}
+
+.elder-mode .domain-num {
+  font-size: 40rpx !important;
+}
+
+.elder-mode .domain-lbl {
+  font-size: 31rpx !important;
+  color: #2D261F !important;
+}
+
+/* 图表窄刻度保持安全字号不重叠，加深对比度 */
+.elder-mode .trend7-val,
+.elder-mode .trend7-day,
+.elder-mode .trend30-val,
+.elder-mode .trend30-day {
+  color: #2D261F;
+  font-weight: 600;
+}
+
+.elder-mode .trend7-title {
+  font-size: 33rpx;
+  color: #3A322A;
+}
+
+.elder-mode .chip-sm {
+  font-size: 32rpx;
+  padding: 14rpx 24rpx;
+}
+
+.elder-mode .food-group-name {
+  font-size: 37rpx;
+  width: 172rpx;
+}
+
+.elder-mode .food-group-input {
+  font-size: 35rpx;
+  height: 92rpx;
+}
+
+.elder-mode .food-amt-label {
+  font-size: 33rpx;
+}
+
+.elder-mode .diet-today-grid {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.elder-mode .diet-today-food {
+  font-size: 32rpx;
+}
+
+.elder-mode .diet-group-tag,
+.elder-mode .diet-group-food {
+  font-size: 35rpx;
+}
+
+.elder-mode .diet-amt-pill {
+  font-size: 30rpx;
+}
+
+.elder-mode .form-textarea {
+  font-size: 37rpx;
+}

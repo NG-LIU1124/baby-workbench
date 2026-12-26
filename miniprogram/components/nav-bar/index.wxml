@@ -1,0 +1,10 @@
+<view class="nav-wrap {{elderMode ? 'nav-elder' : ''}}" style="height: {{totalHeight}}px;">
+  <view class="nav-fixed" style="padding-top: {{statusBarHeight}}px; height: {{totalHeight}}px;">
+    <view class="nav-inner" style="height: {{navBarHeight}}px;">
+      <view wx:if="{{canBack}}" class="nav-back" bindtap="onBack">
+        <text class="nav-back-icon">‹</text>
+      </view>
+      <text class="nav-title">{{title}}</text>
+    </view>
+  </view>
+</view>

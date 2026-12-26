@@ -1,0 +1,1309 @@
+<nav-bar title="喂养记录" />
+<view class="page-container {{elderMode ? 'elder-mode' : ''}}">
+  <!-- 顶部8分段切换（4×2网格） -->
+  <view class="top-tabs">
+    <view class="top-tab {{activeTab === 'milk' ? 'top-tab-active' : ''}}" data-tab="milk" bindtap="switchTab">奶量</view>
+    <view class="top-tab {{activeTab === 'diet' ? 'top-tab-active' : ''}}" data-tab="diet" bindtap="switchTab">辅食</view>
+    <view class="top-tab {{activeTab === 'fruit' ? 'top-tab-active' : ''}}" data-tab="fruit" bindtap="switchTab">水果</view>
+    <view class="top-tab {{activeTab === 'water' ? 'top-tab-active' : ''}}" data-tab="water" bindtap="switchTab">饮水</view>
+    <view class="top-tab {{activeTab === 'sleep' ? 'top-tab-active' : ''}}" data-tab="sleep" bindtap="switchTab">睡眠</view>
+    <view class="top-tab {{activeTab === 'poop' ? 'top-tab-active' : ''}}" data-tab="poop" bindtap="switchTab">排便</view>
+    <view class="top-tab {{activeTab === 'outdoor' ? 'top-tab-active' : ''}}" data-tab="outdoor" bindtap="switchTab">户外</view>
+    <view class="top-tab {{activeTab === 'growth' ? 'top-tab-active' : ''}}" data-tab="growth" bindtap="switchTab">生长</view>
+  </view>
+
+  <!-- 复盘快捷条：一键复制近7日喂养作息摘要 -->
+  <view class="review-toolbar">
+    <text class="review-toolbar-hint">📊 {{baby.name}} · 数据统计与复盘</text>
+    <view class="review-copy-pill" bindtap="copyWeeklySummary">📋 复制近7日摘要</view>
+  </view>
+
+  <!-- 1. 奶量追踪 -->
+  <block wx:if="{{activeTab === 'milk'}}">
+    <view class="card milk-summary-card">
+      <view class="summary-card-head">
+        <view class="card-title-row summary-head-top">
+          <text class="card-title">🍼 喂奶规律与统计</text>
+          <view class="add-mini-btn" data-type="milk" bindtap="openModal">+ 记奶量</view>
+        </view>
+        <view class="card-subtitle summary-head-sub">今日共 {{milkSummary.todayCount}} 次（双边 {{milkSummary.bothCount}} · 单边 {{milkSummary.singleCount}}{{milkSummary.todayMl > 0 ? ' · 瓶喂 ' + milkSummary.todayMl + 'ml' : ''}}）· 7天日均 {{milkSummary.avg7CountText}}</view>
+      </view>
+      <view class="insight-strip insight-strip-3">
+        <view class="insight-cell">
+          <text class="insight-val">{{milkSummary.lastAgoText}}</text>
+          <text class="insight-lbl">距上次喂奶</text>
+        </view>
+        <view class="insight-cell">
+          <text class="insight-val">{{milkSummary.avgIntervalText}}</text>
+          <text class="insight-lbl">7天平均间隔</text>
+        </view>
+        <view class="insight-cell">
+          <text class="insight-val">{{milkSummary.night7PctText}}</text>
+          <text class="insight-lbl">7天夜奶占比</text>
+        </view>
+      </view>
+      <view class="trend7-box">
+        <view class="trend7-head trend7-head-split">
+          <text class="trend7-title">近{{trendDays}}天每日喂奶次数</text>
+          <view class="range-toggle">
+            <text class="range-opt {{trendDays === 7 ? 'range-opt-active' : ''}}" data-days="7" bindtap="setTrendDays">7天</text>
+            <text class="range-opt {{trendDays === 30 ? 'range-opt-active' : ''}}" data-days="30" bindtap="setTrendDays">30天</text>
+          </view>
+        </view>
+        <view class="trend7-hint">点击柱子筛明细</view>
+        <view wx:if="{{trendDays === 7}}" class="trend7-grid">
+          <view wx:for="{{milkTrend.bars}}" wx:key="dateKey" class="trend7-col {{item.isSelected ? 'trend7-col-selected' : ''}}" data-tab="milk" data-date="{{item.dateKey}}" bindtap="toggleTrendDate">
+            <text class="trend7-val">{{item.valText}}</text>
+            <view class="trend7-bar-wrap">
+              <view class="trend7-bar trend7-bar-milk" style="height: {{item.pct}}%;"></view>
+            </view>
+            <text class="trend7-day {{item.isToday ? 'trend7-day-today' : ''}}">{{item.dayLabel}}</text>
+          </view>
+        </view>
+        <scroll-view wx:else scroll-x="true" scroll-left="{{trendScrollLeft}}" class="trend30-scroll">
+          <view class="trend30-row">
+            <view wx:for="{{milkTrend.bars}}" wx:key="dateKey" class="trend30-col {{item.isSelected ? 'trend7-col-selected' : ''}}" data-tab="milk" data-date="{{item.dateKey}}" bindtap="toggleTrendDate">
+              <text class="trend30-val">{{item.valText}}</text>
+              <view class="trend30-bar-wrap">
+                <view class="trend7-bar trend7-bar-milk" style="height: {{item.pct}}%;"></view>
+              </view>
+              <text class="trend30-day {{item.isToday ? 'trend7-day-today' : ''}}">{{item.dayLabel}}</text>
+            </view>
+          </view>
+        </scroll-view>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="card-title-row">
+        <view class="detail-head-left">
+          <text class="card-title">{{selectedDates.milk ? '喂奶明细' : '今日喂奶明细'}}</text>
+          <text wx:if="{{selectedDates.milk}}" class="filter-clear-pill" data-tab="milk" bindtap="clearTrendDate">{{selectedDates.milk}} ×</text>
+          <text wx:if="{{selectedDates.milk}}" class="day-jump-pill" data-date="{{selectedDates.milk}}" bindtap="openDayHistory">查看当日全景 ›</text>
+        </view>
+        <text class="day-jump-pill" data-category="milk" bindtap="openCategoryHistory">历史奶量 ›</text>
+      </view>
+      <view wx:if="{{milkGroups.length === 0}}" class="empty-state">{{selectedDates.milk ? '该日暂无喂奶记录 🍼' : '今日暂未记录喂奶 🍼'}}</view>
+      <view wx:for="{{milkGroups}}" wx:key="dateKey" class="date-group">
+        <view class="date-group-head">
+          <text class="date-group-title">{{item.title}}</text>
+          <text class="date-group-count">{{item.count}}条</text>
+        </view>
+        <view wx:for="{{item.items}}" wx:for-item="rec" wx:key="_id" class="record-row">
+          <view class="record-head">
+            <view class="record-title-wrap">
+              <text class="pill pill-warm">{{rec.milkType}}</text>
+              <text wx:if="{{rec.side}}" class="pill pill-green">{{rec.side}}</text>
+              <text wx:if="{{rec.isNight}}" class="pill pill-blue">🌙 夜奶</text>
+              <text wx:if="{{rec.amountMl > 0}}" class="record-appetite">{{rec.amountMl}}ml</text>
+            </view>
+            <text class="record-time">{{rec.timeText}}</text>
+          </view>
+          <view wx:if="{{rec.note}}" class="record-note">{{rec.note}}</view>
+          <view class="record-foot">
+            <text class="card-subtitle">{{rec.creatorRole}}记录</text>
+            <view class="record-actions">
+              <text class="edit-link" data-id="{{rec._id}}" bindtap="openEditModal">编辑</text>
+              <text class="delete-link" data-id="{{rec._id}}" bindtap="confirmDelete">删除</text>
+            </view>
+          </view>
+        </view>
+      </view>
+      <view wx:if="{{moreCounts.milk > 0}}" class="load-more-btn" data-tab="milk" bindtap="loadMore">展开更多（还有 {{moreCounts.milk}} 条）</view>
+    </view>
+  </block>
+
+  <!-- 2. 饮食辅食 -->
+  <block wx:if="{{activeTab === 'diet'}}">
+    <view class="card diet-track-card">
+      <view class="summary-card-head">
+        <view class="card-title-row summary-head-top">
+          <text class="card-title">🍽️ 今日五大类追踪</text>
+          <view class="add-mini-btn" data-type="diet" bindtap="openModal">+ 记辅食</view>
+        </view>
+        <view class="card-subtitle summary-head-sub">今日已记 {{dietTodaySummary.todayMealCount}} 顿 · 点击下方大类可快速筛选记录</view>
+      </view>
+      <view class="diet-today-strip">
+        <view
+          wx:for="{{dietTodaySummary.categories}}"
+          wx:key="key"
+          class="diet-mini-cell {{item.count > 0 ? 'diet-mini-cell-done' : ''}}"
+          data-filter="{{item.key}}"
+          bindtap="setDietFilter"
+        >
+          <text class="diet-mini-icon">{{item.icon}}</text>
+          <text class="diet-mini-label">{{item.label}}</text>
+          <text class="diet-mini-status {{item.badgeClass}}">{{item.shortStatus}}</text>
+        </view>
+      </view>
+      <view wx:if="{{dietTodaySummary.eatenLineText}}" class="diet-eaten-line">
+        <text class="diet-eaten-prefix">已吃：</text>
+        <text class="diet-eaten-text">{{dietTodaySummary.eatenLineText}}</text>
+      </view>
+
+      <!-- 近7天营养覆盖（紧凑5列 + 明细默认缩略可展开） -->
+      <view class="week-diet-bar">
+        <view class="week-diet-head" bindtap="toggleDietWeekDetail">
+          <view class="week-diet-head-left">
+            <text class="week-diet-title">📊 近7天覆盖</text>
+            <text class="week-diet-count-pill">{{dietWeekStats.uniqueFoodsCount}}种食材</text>
+          </view>
+          <text class="week-diet-toggle">{{dietWeekDetailExpanded ? '收起明细 ▴' : '展开明细 ▾'}}</text>
+        </view>
+        <view class="week-days-grid">
+          <view class="week-day-cell">
+            <text class="week-day-lbl">肉禽</text>
+            <text class="week-day-val {{dietWeekStats.meatDays > 0 ? 'week-day-val-on' : ''}}">{{dietWeekStats.meatDays}}天</text>
+          </view>
+          <view class="week-day-cell">
+            <text class="week-day-lbl">海鲜</text>
+            <text class="week-day-val {{dietWeekStats.seafoodDays > 0 ? 'week-day-val-on' : ''}}">{{dietWeekStats.seafoodDays}}天</text>
+          </view>
+          <view class="week-day-cell">
+            <text class="week-day-lbl">蛋</text>
+            <text class="week-day-val {{dietWeekStats.eggDays > 0 ? 'week-day-val-on' : ''}}">{{dietWeekStats.eggDays}}天</text>
+          </view>
+          <view class="week-day-cell">
+            <text class="week-day-lbl">菜</text>
+            <text class="week-day-val {{dietWeekStats.vegDays > 0 ? 'week-day-val-on' : ''}}">{{dietWeekStats.vegDays}}天</text>
+          </view>
+          <view class="week-day-cell">
+            <text class="week-day-lbl">主食</text>
+            <text class="week-day-val {{dietWeekStats.stapleDays > 0 ? 'week-day-val-on' : ''}}">{{dietWeekStats.stapleDays}}天</text>
+          </view>
+        </view>
+        <text wx:if="{{dietWeekStats.balanceHint}}" class="week-diet-hint">{{dietWeekStats.balanceHint}}</text>
+
+        <view class="ai-diet-btn" catchtap="copyDietAiPrompt">🤖 复制给 AI 定制下周食谱与采购清单</view>
+
+        <view wx:if="{{dietWeekDetailExpanded}}" class="week-diet-detail">
+          <text class="week-diet-sub">本周标准食材（已自动去重）：{{dietWeekStats.uniqueFoodsPreview ? dietWeekStats.uniqueFoodsPreview + '等' : '暂无'}}</text>
+          <view wx:if="{{dietWeekStats.subCategoryList.length > 0}}" class="chip-group week-subcat-chips">
+            <view wx:for="{{dietWeekStats.subCategoryList}}" wx:key="subCat" class="pill pill-gray week-subcat-pill">{{item.subCat}} {{item.count}}次{{item.foodsText ? '（' + item.foodsText + '）' : ''}}</view>
+          </view>
+          <view wx:if="{{dietWeekStats.favoriteFoodsText || dietWeekStats.lessEatenFoodsText}}" class="week-diet-prefs">
+            <text wx:if="{{dietWeekStats.favoriteFoodsText}}" class="week-diet-pref-good">😋 大部/全吃完常客：{{dietWeekStats.favoriteFoodsText}}</text>
+            <text wx:if="{{dietWeekStats.lessEatenFoodsText}}" class="week-diet-pref-poor">🤔 常剩/少吃：{{dietWeekStats.lessEatenFoodsText}}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 近期观察（仅显示近2天 / 48小时） -->
+    <view class="card" wx:if="{{recent2DaysWatch.length > 0}}">
+      <view class="card-title-row">
+        <text class="card-title">👀 近期观察（近2天）</text>
+        <text class="card-subtitle">仅展示近48小时</text>
+      </view>
+      <view class="chip-group">
+        <view
+          wx:for="{{recent2DaysWatch}}"
+          wx:key="id"
+          class="pill pill-clickable {{item.hasAlert ? 'pill-red' : 'pill-green'}} {{item.isSelected ? 'pill-selected' : ''}}"
+          data-food="{{item.food}}"
+          bindtap="toggleNewFoodFilter"
+        >{{item.hasAlert ? '⚠️' : '🌱'}} {{item.food}}</view>
+      </view>
+    </view>
+
+    <!-- 过敏食材汇总记录（永久汇总） -->
+    <view class="card allergy-summary-card" wx:if="{{allergySummary.totalCount > 0}}">
+      <view class="card-title-row">
+        <text class="card-title">⚠️ 过敏食材汇总记录</text>
+        <text class="pill pill-red">累计 {{allergySummary.totalCount}} 种</text>
+      </view>
+      <view class="allergy-summary-list">
+        <view
+          wx:for="{{allergySummary.items}}"
+          wx:key="name"
+          class="allergy-summary-item {{selectedNewFood === item.name ? 'allergy-summary-item-active' : ''}}"
+          data-food="{{item.name}}"
+          bindtap="toggleNewFoodFilter"
+        >
+          <view class="allergy-summary-top">
+            <view class="allergy-summary-name-wrap">
+              <text class="allergy-summary-name">{{item.name}}</text>
+              <text wx:if="{{item.isRecent2Days}}" class="pill pill-red allergy-tag-sm">近2天观察</text>
+              <text wx:if="{{item.count > 0}}" class="pill pill-gray allergy-tag-sm">{{item.count}}次</text>
+            </view>
+            <text wx:if="{{item.latestDate}}" class="card-subtitle">{{item.latestDate}}</text>
+          </view>
+          <view wx:if="{{item.latestNote}}" class="allergy-summary-note">{{item.latestNote}}</view>
+        </view>
+      </view>
+    </view>
+
+    <scroll-view scroll-x="true" class="diet-filter-scroll">
+      <view class="diet-filter-row">
+        <view class="chip chip-sm diet-filter-chip {{dietFilter === 'all' && !selectedNewFood ? 'chip-active' : ''}}" data-filter="all" bindtap="setDietFilter">全部</view>
+        <view class="chip chip-sm diet-filter-chip {{dietFilter === 'meat' ? 'chip-active' : ''}}" data-filter="meat" bindtap="setDietFilter">🍖 肉禽</view>
+        <view class="chip chip-sm diet-filter-chip {{dietFilter === 'seafood' ? 'chip-active' : ''}}" data-filter="seafood" bindtap="setDietFilter">🦐 海鲜</view>
+        <view class="chip chip-sm diet-filter-chip {{dietFilter === 'egg' ? 'chip-active' : ''}}" data-filter="egg" bindtap="setDietFilter">🥚 蛋</view>
+        <view class="chip chip-sm diet-filter-chip {{dietFilter === 'veg' ? 'chip-active' : ''}}" data-filter="veg" bindtap="setDietFilter">🥬 菜</view>
+        <view class="chip chip-sm diet-filter-chip {{dietFilter === 'staple' ? 'chip-active' : ''}}" data-filter="staple" bindtap="setDietFilter">🍚 主食</view>
+        <view class="chip chip-sm diet-filter-chip {{dietFilter === 'new_allergy' ? 'chip-active' : ''}}" data-filter="new_allergy" bindtap="setDietFilter">过敏/新食材</view>
+      </view>
+    </scroll-view>
+
+    <view class="card">
+      <view class="card-title-row" style="margin-bottom: 12rpx;">
+        <view class="detail-head-left">
+          <text class="card-title">{{dietShowingHistory ? '辅食筛选结果' : '今日辅食明细'}}</text>
+          <text wx:if="{{selectedNewFood}}" class="filter-clear-pill" bindtap="clearNewFoodFilter">{{selectedNewFood}} ×</text>
+          <text wx:elif="{{dietFilter === 'new_allergy'}}" class="filter-clear-pill" bindtap="clearNewFoodFilter">过敏/新食材 ×</text>
+        </view>
+        <text class="day-jump-pill" bindtap="openDietHistory">历史辅食 ›</text>
+      </view>
+      <view wx:if="{{dietGroups.length === 0}}" class="empty-state">
+        <view>{{dietShowingHistory ? '暂无匹配的辅食记录' : '今日暂未记录辅食，点上方“+ 记辅食”记录吧 🍚'}}</view>
+      </view>
+      <view wx:for="{{dietGroups}}" wx:key="dateKey" class="date-group">
+        <view class="date-group-head">
+          <text class="date-group-title">{{item.title}}</text>
+          <text class="date-group-count">{{item.count}}顿</text>
+        </view>
+        <view wx:for="{{item.items}}" wx:for-item="rec" wx:key="_id" class="record-row">
+          <view class="record-head">
+            <view class="record-title-wrap">
+              <text class="pill pill-warm">{{rec.mealType}}</text>
+              <text wx:if="{{rec.appetite}}" class="pill {{rec.appetiteBadgeClass}}">{{rec.appetite}}</text>
+              <text wx:if="{{rec.isNewFood}}" class="pill pill-blue">新食材</text>
+            </view>
+            <text class="record-time">{{rec.timeText}}</text>
+          </view>
+          <view wx:if="{{rec.dishName}}" class="dish-name-line">
+            <text class="dish-name-tag">🍳 菜名</text>
+            <text class="dish-name-val">{{rec.dishName}}</text>
+          </view>
+          <block wx:if="{{rec.groupItems.length > 0}}">
+            <view wx:if="{{!expandedDietIds[rec._id]}}" class="diet-brief-row" data-id="{{rec._id}}" bindtap="toggleDietRecordDetail">
+              <text class="diet-brief-label">🥗 食材：</text>
+              <text class="diet-brief-text">{{rec.briefSummary}}</text>
+            </view>
+            <view wx:else class="diet-group-list">
+              <view wx:for="{{rec.groupItems}}" wx:for-item="grp" wx:key="key" class="diet-group-line">
+                <view class="diet-group-left">
+                  <text class="diet-group-tag">{{grp.icon}} {{grp.label}}</text>
+                  <text class="diet-group-food {{grp.hasFood ? '' : 'diet-group-food-muted'}}">{{grp.food}}</text>
+                </view>
+                <text wx:if="{{grp.amount}}" class="pill diet-amt-pill {{grp.badgeClass}}">{{grp.amount}}</text>
+              </view>
+              <view wx:if="{{rec.extraFood}}" class="record-note">补充食材：{{rec.extraFood}}</view>
+            </view>
+          </block>
+          <view wx:elif="{{rec.food && !rec.dishName}}" class="record-body">{{rec.food}}</view>
+          <view wx:if="{{rec.allergyNote}}" class="allergy-box">⚠️ {{rec.allergyNote}}</view>
+          <view class="record-foot">
+            <text class="card-subtitle">{{rec.creatorRole}}记录</text>
+            <view class="record-actions">
+              <text wx:if="{{rec.groupItems.length > 0}}" class="detail-toggle-link" data-id="{{rec._id}}" bindtap="toggleDietRecordDetail">{{expandedDietIds[rec._id] ? '收起食材 ▴' : '展开食材 ▾'}}</text>
+              <text class="edit-link" data-id="{{rec._id}}" bindtap="openEditModal">编辑</text>
+              <text class="delete-link" data-id="{{rec._id}}" bindtap="confirmDelete">删除</text>
+            </view>
+          </view>
+        </view>
+      </view>
+      <view wx:if="{{moreCounts.diet > 0}}" class="load-more-btn" data-tab="diet" bindtap="loadMore">展开更多（还有 {{moreCounts.diet}} 条）</view>
+    </view>
+  </block>
+
+  <!-- 3. 宝宝水果图鉴与记录 -->
+  <block wx:if="{{activeTab === 'fruit'}}">
+    <view class="card">
+      <view class="summary-card-head">
+        <view class="card-title-row summary-head-top">
+          <text class="card-title">🍓 宝宝水果图鉴</text>
+          <view class="add-mini-btn" data-type="fruit" bindtap="openModal">+ 记水果</view>
+        </view>
+        <view class="card-subtitle summary-head-sub">累计解锁 {{fruitSummary.totalKinds}} 种 · 超爱吃 {{fruitSummary.favoriteCount}} · 需观察 {{fruitSummary.alertCount}} · 点击标签可筛记录</view>
+      </view>
+      <view wx:if="{{fruitAtlas.length > 0}}" class="chip-group">
+        <text
+          wx:for="{{fruitAtlas}}"
+          wx:key="name"
+          class="pill pill-clickable {{item.badgeClass}} {{item.isSelected ? 'pill-selected' : ''}}"
+          data-name="{{item.name}}"
+          bindtap="toggleFruitFilter"
+        >{{item.icon}} {{item.name}} ×{{item.count}}</text>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="card-title-row">
+        <view class="detail-head-left">
+          <text class="card-title">{{selectedFruitName ? '水果筛选明细' : '今日水果明细'}}</text>
+          <text wx:if="{{selectedFruitName}}" class="filter-clear-pill" bindtap="clearFruitFilter">{{selectedFruitName}} ×</text>
+        </view>
+        <text class="day-jump-pill" data-category="fruit" bindtap="openCategoryHistory">历史水果 ›</text>
+      </view>
+      <view wx:if="{{fruitGroups.length === 0}}" class="empty-state">{{selectedFruitName ? '暂无匹配的水果记录 🍓' : '今日暂未记录水果 🍓'}}</view>
+      <view wx:for="{{fruitGroups}}" wx:key="dateKey" class="date-group">
+        <view class="date-group-head">
+          <text class="date-group-title">{{item.title}}</text>
+          <text class="date-group-count">{{item.count}}条</text>
+        </view>
+        <view wx:for="{{item.items}}" wx:for-item="rec" wx:key="_id" class="record-row">
+          <view class="record-head">
+            <view class="record-title-wrap">
+              <text class="pill pill-warm">🍓 {{rec.fruitName}}</text>
+              <text wx:if="{{rec.amount}}" class="pill pill-green">{{rec.amount}}</text>
+              <text wx:if="{{rec.reaction}}" class="pill {{rec.reactionBadgeClass}}">{{rec.reaction}}</text>
+            </view>
+            <text class="record-time">{{rec.timeText}}</text>
+          </view>
+          <view wx:if="{{rec.note}}" class="record-note">{{rec.note}}</view>
+          <view class="record-foot">
+            <text class="card-subtitle">{{rec.creatorRole}}记录{{rec.isFromDiet ? ' · 来自辅食' : ''}}</text>
+            <view class="record-actions">
+              <text class="edit-link" data-id="{{rec._id}}" bindtap="openEditModal">编辑</text>
+              <text class="delete-link" data-id="{{rec._id}}" bindtap="confirmDelete">删除</text>
+            </view>
+          </view>
+        </view>
+      </view>
+      <view wx:if="{{moreCounts.fruit > 0}}" class="load-more-btn" data-tab="fruit" bindtap="loadMore">展开更多（还有 {{moreCounts.fruit}} 条）</view>
+    </view>
+  </block>
+
+  <!-- 4. 饮水记录 -->
+  <block wx:if="{{activeTab === 'water'}}">
+    <view class="card water-summary-card">
+      <view class="summary-card-head">
+        <view class="card-title-row summary-head-top">
+          <text class="card-title">💧 饮水规律与统计</text>
+          <view class="add-mini-btn" data-type="water" bindtap="openModal">+ 记饮水</view>
+        </view>
+        <view class="card-subtitle summary-head-sub">今日喝水 {{waterSummary.todayCount}} 次{{waterSummary.todayMl > 0 ? '（约 ' + waterSummary.todayMl + 'ml）' : ''}} · 7天日均 {{waterSummary.avg7CountText}}</view>
+      </view>
+      <view class="trend7-box">
+        <view class="trend7-head trend7-head-split">
+          <text class="trend7-title">近{{trendDays}}天每日喝水次数</text>
+          <view class="range-toggle">
+            <text class="range-opt {{trendDays === 7 ? 'range-opt-active' : ''}}" data-days="7" bindtap="setTrendDays">7天</text>
+            <text class="range-opt {{trendDays === 30 ? 'range-opt-active' : ''}}" data-days="30" bindtap="setTrendDays">30天</text>
+          </view>
+        </view>
+        <view class="trend7-hint">点击柱子筛明细</view>
+        <view wx:if="{{trendDays === 7}}" class="trend7-grid">
+          <view wx:for="{{waterTrend.bars}}" wx:key="dateKey" class="trend7-col {{item.isSelected ? 'trend7-col-selected' : ''}}" data-tab="water" data-date="{{item.dateKey}}" bindtap="toggleTrendDate">
+            <text class="trend7-val">{{item.valText}}</text>
+            <view class="trend7-bar-wrap">
+              <view class="trend7-bar trend7-bar-water" style="height: {{item.pct}}%;"></view>
+            </view>
+            <text class="trend7-day {{item.isToday ? 'trend7-day-today' : ''}}">{{item.dayLabel}}</text>
+          </view>
+        </view>
+        <scroll-view wx:else scroll-x="true" scroll-left="{{trendScrollLeft}}" class="trend30-scroll">
+          <view class="trend30-row">
+            <view wx:for="{{waterTrend.bars}}" wx:key="dateKey" class="trend30-col {{item.isSelected ? 'trend7-col-selected' : ''}}" data-tab="water" data-date="{{item.dateKey}}" bindtap="toggleTrendDate">
+              <text class="trend30-val">{{item.valText}}</text>
+              <view class="trend30-bar-wrap">
+                <view class="trend7-bar trend7-bar-water" style="height: {{item.pct}}%;"></view>
+              </view>
+              <text class="trend30-day {{item.isToday ? 'trend7-day-today' : ''}}">{{item.dayLabel}}</text>
+            </view>
+          </view>
+        </scroll-view>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="card-title-row">
+        <view class="detail-head-left">
+          <text class="card-title">{{selectedDates.water ? '饮水明细' : '今日饮水明细'}}</text>
+          <text wx:if="{{selectedDates.water}}" class="filter-clear-pill" data-tab="water" bindtap="clearTrendDate">{{selectedDates.water}} ×</text>
+          <text wx:if="{{selectedDates.water}}" class="day-jump-pill" data-date="{{selectedDates.water}}" bindtap="openDayHistory">查看当日全景 ›</text>
+        </view>
+        <text class="day-jump-pill" data-category="water" bindtap="openCategoryHistory">历史饮水 ›</text>
+      </view>
+      <view wx:if="{{waterGroups.length === 0}}" class="empty-state">{{selectedDates.water ? '该日暂无饮水记录 💧' : '今日暂未记录饮水 💧'}}</view>
+      <view wx:for="{{waterGroups}}" wx:key="dateKey" class="date-group">
+        <view class="date-group-head">
+          <text class="date-group-title">{{item.title}}</text>
+          <text class="date-group-count">{{item.count}}次</text>
+        </view>
+        <view wx:for="{{item.items}}" wx:for-item="rec" wx:key="_id" class="record-row">
+          <view class="record-head">
+            <view class="record-title-wrap">
+              <text class="pill pill-blue">{{rec.waterType}}</text>
+              <text wx:if="{{rec.amountMl > 0}}" class="record-appetite">{{rec.amountMl}}ml</text>
+              <text wx:else class="record-appetite">喝水 1 次</text>
+            </view>
+            <text class="record-time">{{rec.timeText}}</text>
+          </view>
+          <view wx:if="{{rec.note}}" class="record-note">{{rec.note}}</view>
+          <view class="record-foot">
+            <text class="card-subtitle">{{rec.creatorRole}}记录</text>
+            <view class="record-actions">
+              <text class="edit-link" data-id="{{rec._id}}" bindtap="openEditModal">编辑</text>
+              <text class="delete-link" data-id="{{rec._id}}" bindtap="confirmDelete">删除</text>
+            </view>
+          </view>
+        </view>
+      </view>
+      <view wx:if="{{moreCounts.water > 0}}" class="load-more-btn" data-tab="water" bindtap="loadMore">展开更多（还有 {{moreCounts.water}} 条）</view>
+    </view>
+  </block>
+
+  <!-- 5. 睡眠统计与明细 -->
+  <block wx:if="{{activeTab === 'sleep'}}">
+    <view class="card">
+      <view class="summary-card-head">
+        <view class="card-title-row summary-head-top">
+          <text class="card-title">😴 睡眠规律与统计</text>
+          <view class="add-mini-btn" data-type="sleep" bindtap="openModal">+ 记睡眠</view>
+        </view>
+        <view class="card-subtitle summary-head-sub">7天日均 {{sleepSummary.avg7Text}} · 推荐 11~14 小时/天</view>
+      </view>
+      <view class="stat-grid">
+        <view class="stat-box stat-box-primary">
+          <text class="stat-val">{{sleepSummary.todayTotalText}}</text>
+          <text class="stat-lbl">今日总计</text>
+        </view>
+        <view class="stat-box">
+          <text class="stat-val">{{sleepSummary.nightText}}</text>
+          <text class="stat-lbl">夜觉</text>
+        </view>
+        <view class="stat-box">
+          <text class="stat-val">{{sleepSummary.morningText}}</text>
+          <text class="stat-lbl">上午觉</text>
+        </view>
+        <view class="stat-box">
+          <text class="stat-val">{{sleepSummary.afternoonText}}</text>
+          <text class="stat-lbl">下午觉</text>
+        </view>
+      </view>
+      <view class="insight-strip insight-strip-4">
+        <view class="insight-cell">
+          <text class="insight-val">{{sleepSummary.avgBedtimeText}}</text>
+          <text class="insight-lbl">平均入睡</text>
+        </view>
+        <view class="insight-cell">
+          <text class="insight-val">{{sleepSummary.avgWakeText}}</text>
+          <text class="insight-lbl">平均起床</text>
+        </view>
+        <view class="insight-cell">
+          <text class="insight-val">{{sleepSummary.avgNapDurationText}}</text>
+          <text class="insight-lbl">日均小睡</text>
+        </view>
+        <view class="insight-cell">
+          <text class="insight-val">{{sleepSummary.avgNightText}}</text>
+          <text class="insight-lbl">平均夜觉</text>
+        </view>
+      </view>
+      <view class="trend7-box">
+        <view class="trend7-head sleep-chart-head">
+          <view class="sleep-chart-switch">
+            <text class="sleep-chart-opt {{sleepChartMode === 'trend' ? 'sleep-chart-opt-active' : ''}}" data-mode="trend" bindtap="switchSleepChartMode">时长趋势</text>
+            <text class="sleep-chart-opt {{sleepChartMode === 'routine' ? 'sleep-chart-opt-active' : ''}}" data-mode="routine" bindtap="switchSleepChartMode">24h作息节律</text>
+          </view>
+          <text wx:if="{{sleepChartMode === 'routine'}}" class="routine-sub-hint">浅紫为夜间 · 睡/奶/餐</text>
+          <view wx:else class="range-toggle">
+            <text class="range-opt {{trendDays === 7 ? 'range-opt-active' : ''}}" data-days="7" bindtap="setTrendDays">7天</text>
+            <text class="range-opt {{trendDays === 30 ? 'range-opt-active' : ''}}" data-days="30" bindtap="setTrendDays">30天</text>
+          </view>
+        </view>
+
+        <block wx:if="{{sleepChartMode === 'routine'}}">
+          <view class="routine-chart-box">
+            <image wx:if="{{routineChartImg}}" src="{{routineChartImg}}" class="routine-chart-canvas" mode="aspectFit" />
+            <canvas type="2d" id="routineChart" class="routine-chart-canvas {{routineChartImg ? 'routine-chart-offscreen' : ''}}"></canvas>
+          </view>
+          <view wx:if="{{routineInsight}}" class="routine-insight-box">
+            <view class="routine-insight-head">
+              <text class="routine-insight-title">💡 节律结论与建议</text>
+              <text class="pill {{routineInsight.statusClass}} routine-status-pill">{{routineInsight.statusLabel}}</text>
+            </view>
+            <view class="routine-insight-headline">{{routineInsight.headline}}</view>
+            <view wx:for="{{routineInsight.tips}}" wx:key="text" class="routine-tip-item routine-tip-{{item.type}}">
+              <text class="routine-tip-icon">{{item.icon}}</text>
+              <text class="routine-tip-text">{{item.text}}</text>
+            </view>
+          </view>
+        </block>
+
+        <block wx:else>
+          <view class="trend-sub-caption">近{{trendDays}}天每日睡眠时长（虚线 11h，点击柱子筛明细）</view>
+          <view wx:if="{{trendDays === 7}}" class="trend-chart-stage">
+            <view wx:if="{{sleepTrend.goalPct > 0}}" class="trend-goal-line" style="bottom: {{sleepTrend.goalPct}}%;">
+              <text class="trend-goal-tag">11h</text>
+            </view>
+            <view class="trend7-grid">
+              <view wx:for="{{sleepTrend.bars}}" wx:key="dateKey" class="trend7-col {{item.isSelected ? 'trend7-col-selected' : ''}}" data-tab="sleep" data-date="{{item.dateKey}}" bindtap="toggleTrendDate">
+                <text class="trend7-val">{{item.valText}}</text>
+                <view class="trend7-bar-wrap">
+                  <view class="trend7-bar trend7-bar-sleep" style="height: {{item.pct}}%;"></view>
+                </view>
+                <text class="trend7-day {{item.isToday ? 'trend7-day-today' : ''}}">{{item.dayLabel}}</text>
+              </view>
+            </view>
+          </view>
+          <scroll-view wx:else scroll-x="true" scroll-left="{{trendScrollLeft}}" class="trend30-scroll">
+            <view class="trend30-row">
+              <view wx:for="{{sleepTrend.bars}}" wx:key="dateKey" class="trend30-col {{item.isSelected ? 'trend7-col-selected' : ''}}" data-tab="sleep" data-date="{{item.dateKey}}" bindtap="toggleTrendDate">
+                <text class="trend30-val">{{item.valText}}</text>
+                <view class="trend30-bar-wrap">
+                  <view class="trend7-bar trend7-bar-sleep" style="height: {{item.pct}}%;"></view>
+                </view>
+                <text class="trend30-day {{item.isToday ? 'trend7-day-today' : ''}}">{{item.dayLabel}}</text>
+              </view>
+            </view>
+          </scroll-view>
+        </block>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="card-title-row">
+        <view class="detail-head-left">
+          <text class="card-title">{{selectedDates.sleep ? '睡眠明细' : '今日睡眠明细'}}</text>
+          <text wx:if="{{selectedDates.sleep}}" class="filter-clear-pill" data-tab="sleep" bindtap="clearTrendDate">{{selectedDates.sleep}} ×</text>
+          <text wx:if="{{selectedDates.sleep}}" class="day-jump-pill" data-date="{{selectedDates.sleep}}" bindtap="openDayHistory">查看当日全景 ›</text>
+        </view>
+        <text class="day-jump-pill" data-category="sleep" bindtap="openCategoryHistory">历史睡眠 ›</text>
+      </view>
+      <view wx:if="{{sleepGroups.length === 0}}" class="empty-state">{{selectedDates.sleep ? '该日暂无睡眠记录 😴' : '今日暂未记录睡眠 😴'}}</view>
+      <view wx:for="{{sleepGroups}}" wx:key="dateKey" class="date-group">
+        <view class="date-group-head">
+          <text class="date-group-title">{{item.title}}</text>
+          <text class="date-group-count">{{item.count}}段</text>
+        </view>
+        <view wx:for="{{item.items}}" wx:for-item="rec" wx:key="_id" class="record-row">
+          <view class="record-head">
+            <view class="record-title-wrap">
+              <text class="pill {{rec.typeBadgeClass || 'pill-blue'}}">{{rec.sleepType}}</text>
+              <text class="record-appetite">{{rec.durationText}}</text>
+              <text wx:if="{{rec.quality}}" class="pill pill-gray">{{rec.quality}}</text>
+            </view>
+            <text class="record-time">{{rec.rangeText}}</text>
+          </view>
+          <view wx:if="{{rec.note}}" class="record-note">{{rec.note}}</view>
+          <view class="record-foot">
+            <text class="card-subtitle">{{rec.creatorRole}}记录</text>
+            <view class="record-actions">
+              <text class="edit-link" data-id="{{rec._id}}" bindtap="openEditModal">编辑</text>
+              <text class="delete-link" data-id="{{rec._id}}" bindtap="confirmDelete">删除</text>
+            </view>
+          </view>
+        </view>
+      </view>
+      <view wx:if="{{moreCounts.sleep > 0}}" class="load-more-btn" data-tab="sleep" bindtap="loadMore">展开更多（还有 {{moreCounts.sleep}} 条）</view>
+    </view>
+  </block>
+
+  <!-- 6. 大便/排便观察 -->
+  <block wx:if="{{activeTab === 'poop'}}">
+    <view class="card">
+      <view class="summary-card-head">
+        <view class="card-title-row summary-head-top">
+          <text class="card-title">💩 排便规律与观察</text>
+          <view class="add-mini-btn" data-type="poop" bindtap="openModal">+ 记排便</view>
+        </view>
+        <view class="card-subtitle summary-head-sub">{{poopSummary.lastText}} · 今日 {{poopSummary.todayCount}} 次 · 平均间隔 {{poopSummary.avgIntervalText}}</view>
+      </view>
+      <view wx:if="{{poopSummary.needAttention}}" class="allergy-box" style="background: #FFF5E5; color: #B86B11;">
+        💡 已超过 48 小时未记录排便，注意多喝温水、适当吃富含膳食纤维的蔬果。
+      </view>
+      <view wx:if="{{poopSummary.recentAlertText}}" class="allergy-box">
+        ⚠️ {{poopSummary.recentAlertText}}（可在下方异常记录旁一键排查前 24h 饮食）
+      </view>
+      <view class="trend7-box">
+        <view class="trend7-head trend7-head-split">
+          <text class="trend7-title">近{{trendDays}}天每日排便次数</text>
+          <view class="range-toggle">
+            <text class="range-opt {{trendDays === 7 ? 'range-opt-active' : ''}}" data-days="7" bindtap="setTrendDays">7天</text>
+            <text class="range-opt {{trendDays === 30 ? 'range-opt-active' : ''}}" data-days="30" bindtap="setTrendDays">30天</text>
+          </view>
+        </view>
+        <view class="trend7-hint">点击柱子筛明细</view>
+        <view wx:if="{{trendDays === 7}}" class="trend7-grid">
+          <view wx:for="{{poopTrend.bars}}" wx:key="dateKey" class="trend7-col {{item.isSelected ? 'trend7-col-selected' : ''}}" data-tab="poop" data-date="{{item.dateKey}}" bindtap="toggleTrendDate">
+            <text class="trend7-val">{{item.valText}}</text>
+            <view class="trend7-bar-wrap">
+              <view class="trend7-bar trend7-bar-poop" style="height: {{item.pct}}%;"></view>
+            </view>
+            <text class="trend7-day {{item.isToday ? 'trend7-day-today' : ''}}">{{item.dayLabel}}</text>
+          </view>
+        </view>
+        <scroll-view wx:else scroll-x="true" scroll-left="{{trendScrollLeft}}" class="trend30-scroll">
+          <view class="trend30-row">
+            <view wx:for="{{poopTrend.bars}}" wx:key="dateKey" class="trend30-col {{item.isSelected ? 'trend7-col-selected' : ''}}" data-tab="poop" data-date="{{item.dateKey}}" bindtap="toggleTrendDate">
+              <text class="trend30-val">{{item.valText}}</text>
+              <view class="trend30-bar-wrap">
+                <view class="trend7-bar trend7-bar-poop" style="height: {{item.pct}}%;"></view>
+              </view>
+              <text class="trend30-day {{item.isToday ? 'trend7-day-today' : ''}}">{{item.dayLabel}}</text>
+            </view>
+          </view>
+        </scroll-view>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="card-title-row">
+        <view class="detail-head-left">
+          <text class="card-title">{{selectedDates.poop ? '排便明细' : '今日排便明细'}}</text>
+          <text wx:if="{{selectedDates.poop}}" class="filter-clear-pill" data-tab="poop" bindtap="clearTrendDate">{{selectedDates.poop}} ×</text>
+          <text wx:if="{{selectedDates.poop}}" class="day-jump-pill" data-date="{{selectedDates.poop}}" bindtap="openDayHistory">查看当日全景 ›</text>
+        </view>
+        <text class="day-jump-pill" data-category="poop" bindtap="openCategoryHistory">历史排便 ›</text>
+      </view>
+      <view wx:if="{{poopGroups.length === 0}}" class="empty-state">{{selectedDates.poop ? '该日暂无排便记录 💩' : '今日暂未记录排便 💩'}}</view>
+      <view wx:for="{{poopGroups}}" wx:key="dateKey" class="date-group">
+        <view class="date-group-head">
+          <text class="date-group-title">{{item.title}}</text>
+          <text class="date-group-count">{{item.count}}次</text>
+        </view>
+        <view wx:for="{{item.items}}" wx:for-item="rec" wx:key="_id" class="record-row">
+          <view class="record-head">
+            <view class="record-title-wrap">
+              <text class="pill {{rec.isAlert ? 'pill-red' : 'pill-green'}}">{{rec.consistency}}</text>
+              <text wx:if="{{rec.color}}" class="pill pill-gray">{{rec.color}}</text>
+              <text wx:if="{{rec.amount}}" class="record-appetite">量：{{rec.amount}}</text>
+            </view>
+            <text class="record-time">{{rec.timeText}}</text>
+          </view>
+          <view wx:if="{{rec.note}}" class="record-note">{{rec.note}}</view>
+          <view class="record-foot">
+            <text class="card-subtitle">{{rec.creatorRole}}记录</text>
+            <view class="record-actions">
+              <text wx:if="{{rec.isAlert}}" class="inspect-link" data-id="{{rec._id}}" bindtap="inspectPoopDiet24h">🔍 查前24h饮食</text>
+              <text class="edit-link" data-id="{{rec._id}}" bindtap="openEditModal">编辑</text>
+              <text class="delete-link" data-id="{{rec._id}}" bindtap="confirmDelete">删除</text>
+            </view>
+          </view>
+        </view>
+      </view>
+      <view wx:if="{{moreCounts.poop > 0}}" class="load-more-btn" data-tab="poop" bindtap="loadMore">展开更多（还有 {{moreCounts.poop}} 条）</view>
+    </view>
+  </block>
+
+  <!-- 7. 户外活动（每日2小时护眼自然光） -->
+  <block wx:if="{{activeTab === 'outdoor'}}">
+    <view class="card outdoor-summary-card">
+      <view class="summary-card-head">
+        <view class="card-title-row summary-head-top">
+          <text class="card-title">🌳 户外自然光统计</text>
+          <view class="add-mini-btn" data-type="outdoor" bindtap="openModal">+ 记户外</view>
+        </view>
+        <view class="card-subtitle summary-head-sub">今日 {{outdoorSummary.todayMin}} / {{outdoorSummary.goalMin}} 分钟 · 7天日均 {{outdoorSummary.avg7Text}} · 达标 {{outdoorSummary.goalDays7}} 天</view>
+      </view>
+      <view class="outdoor-track">
+        <view class="outdoor-fill" style="width: {{outdoorSummary.pct}}%;"></view>
+      </view>
+      <view class="trend7-box">
+        <view class="trend7-head trend7-head-split">
+          <text class="trend7-title">近{{trendDays}}天每日户外时长</text>
+          <view class="range-toggle">
+            <text class="range-opt {{trendDays === 7 ? 'range-opt-active' : ''}}" data-days="7" bindtap="setTrendDays">7天</text>
+            <text class="range-opt {{trendDays === 30 ? 'range-opt-active' : ''}}" data-days="30" bindtap="setTrendDays">30天</text>
+          </view>
+        </view>
+        <view class="trend7-hint">虚线 {{outdoorSummary.goalMin}}分 · 点击柱子筛明细</view>
+        <view wx:if="{{trendDays === 7}}" class="trend-chart-stage">
+          <view wx:if="{{outdoorTrend.goalPct > 0}}" class="trend-goal-line" style="bottom: {{outdoorTrend.goalPct}}%;">
+            <text class="trend-goal-tag">{{outdoorSummary.goalMin}}分</text>
+          </view>
+          <view class="trend7-grid">
+            <view wx:for="{{outdoorTrend.bars}}" wx:key="dateKey" class="trend7-col {{item.isSelected ? 'trend7-col-selected' : ''}}" data-tab="outdoor" data-date="{{item.dateKey}}" bindtap="toggleTrendDate">
+              <text class="trend7-val">{{item.valText}}</text>
+              <view class="trend7-bar-wrap">
+                <view class="trend7-bar trend7-bar-outdoor" style="height: {{item.pct}}%;"></view>
+              </view>
+              <text class="trend7-day {{item.isToday ? 'trend7-day-today' : ''}}">{{item.dayLabel}}</text>
+            </view>
+          </view>
+        </view>
+        <scroll-view wx:else scroll-x="true" scroll-left="{{trendScrollLeft}}" class="trend30-scroll">
+          <view class="trend30-row">
+            <view wx:for="{{outdoorTrend.bars}}" wx:key="dateKey" class="trend30-col {{item.isSelected ? 'trend7-col-selected' : ''}}" data-tab="outdoor" data-date="{{item.dateKey}}" bindtap="toggleTrendDate">
+              <text class="trend30-val">{{item.valText}}</text>
+              <view class="trend30-bar-wrap">
+                <view class="trend7-bar trend7-bar-outdoor" style="height: {{item.pct}}%;"></view>
+              </view>
+              <text class="trend30-day {{item.isToday ? 'trend7-day-today' : ''}}">{{item.dayLabel}}</text>
+            </view>
+          </view>
+        </scroll-view>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="card-title-row">
+        <view class="detail-head-left">
+          <text class="card-title">{{selectedDates.outdoor ? '户外活动明细' : '今日户外明细'}}</text>
+          <text wx:if="{{selectedDates.outdoor}}" class="filter-clear-pill" data-tab="outdoor" bindtap="clearTrendDate">{{selectedDates.outdoor}} ×</text>
+          <text wx:if="{{selectedDates.outdoor}}" class="day-jump-pill" data-date="{{selectedDates.outdoor}}" bindtap="openDayHistory">查看当日全景 ›</text>
+        </view>
+        <text class="day-jump-pill" data-category="outdoor" bindtap="openCategoryHistory">历史户外 ›</text>
+      </view>
+      <view wx:if="{{outdoorGroups.length === 0}}" class="empty-state">{{selectedDates.outdoor ? '该日暂无户外活动记录 ☀️' : '今日暂未记录户外活动 ☀️'}}</view>
+      <view wx:for="{{outdoorGroups}}" wx:key="dateKey" class="date-group">
+        <view class="date-group-head">
+          <text class="date-group-title">{{item.title}}</text>
+          <text class="date-group-count">{{item.count}}次</text>
+        </view>
+        <view wx:for="{{item.items}}" wx:for-item="rec" wx:key="_id" class="record-row">
+          <view class="record-head">
+            <view class="record-title-wrap">
+              <text class="pill pill-green">{{rec.place}}</text>
+              <text class="record-appetite">{{rec.durationText}}</text>
+              <text wx:if="{{rec.weather}}" class="pill pill-gray">{{rec.weather}}</text>
+            </view>
+            <text class="record-time">{{rec.timeText}}</text>
+          </view>
+          <view wx:if="{{rec.activity}}" class="record-body">{{rec.activity}}</view>
+          <view wx:if="{{rec.note}}" class="record-note">{{rec.note}}</view>
+          <view class="record-foot">
+            <text class="card-subtitle">{{rec.creatorRole}}记录</text>
+            <view class="record-actions">
+              <text class="edit-link" data-id="{{rec._id}}" bindtap="openEditModal">编辑</text>
+              <text class="delete-link" data-id="{{rec._id}}" bindtap="confirmDelete">删除</text>
+            </view>
+          </view>
+        </view>
+      </view>
+      <view wx:if="{{moreCounts.outdoor > 0}}" class="load-more-btn" data-tab="outdoor" bindtap="loadMore">展开更多（还有 {{moreCounts.outdoor}} 条）</view>
+    </view>
+  </block>
+
+  <!-- 8. 生长曲线 -->
+  <block wx:if="{{activeTab === 'growth'}}">
+    <view class="filter-bar">
+      <view class="chip-group">
+        <view class="chip chip-sm {{growthMetric === 'height' ? 'chip-active' : ''}}" data-metric="height" bindtap="switchGrowthMetric">身高 (cm)</view>
+        <view class="chip chip-sm {{growthMetric === 'weight' ? 'chip-active' : ''}}" data-metric="weight" bindtap="switchGrowthMetric">体重 (kg)</view>
+        <view class="chip chip-sm {{growthMetric === 'head' ? 'chip-active' : ''}}" data-metric="head" bindtap="switchGrowthMetric">头围 (cm)</view>
+      </view>
+      <view class="add-mini-btn" data-type="growth" bindtap="openModal">+ 记测量</view>
+    </view>
+
+    <view class="card">
+      <view class="eval-head">
+        <text class="eval-title">{{growthEval.latestText}}</text>
+        <text wx:if="{{growthEval.status}}" class="pill pill-green" style="color: {{growthEval.color}};">{{growthEval.status}}</text>
+      </view>
+      <view wx:if="{{growthEval.refText}}" class="eval-ref">{{growthEval.refText}}</view>
+      <view class="chart-box">
+        <image wx:if="{{growthChartImg}}" src="{{growthChartImg}}" class="chart-canvas" mode="aspectFit" />
+        <canvas type="2d" id="growthChart" class="chart-canvas {{growthChartImg ? 'chart-canvas-offscreen' : ''}}"></canvas>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="card-title-row">
+        <text class="card-title">测量记录明细</text>
+        <text class="day-jump-pill" data-category="growth" bindtap="openCategoryHistory">全部历史 ›</text>
+      </view>
+      <view wx:if="{{growthList.length === 0}}" class="empty-state">暂未记录身高体重测量，点上方“+ 记测量”开始追踪</view>
+      <view wx:for="{{growthList}}" wx:key="_id" class="record-row">
+        <view class="record-head">
+          <text class="pill pill-blue">{{item.ageText}}</text>
+          <text class="record-time">{{item.dateText}}</text>
+        </view>
+        <view class="growth-metrics-line">
+          <view wx:if="{{item.heightCm}}" class="growth-metric-item">
+            <text>身高 {{item.heightCm}}cm</text>
+            <text wx:if="{{item.heightDelta}}" class="growth-delta">{{item.heightDelta}}</text>
+          </view>
+          <view wx:if="{{item.weightKg}}" class="growth-metric-item">
+            <text>体重 {{item.weightKg}}kg</text>
+            <text wx:if="{{item.weightDelta}}" class="growth-delta">{{item.weightDelta}}</text>
+          </view>
+          <view wx:if="{{item.headCm}}" class="growth-metric-item">
+            <text>头围 {{item.headCm}}cm</text>
+            <text wx:if="{{item.headDelta}}" class="growth-delta">{{item.headDelta}}</text>
+          </view>
+        </view>
+        <view wx:if="{{item.note}}" class="record-note">{{item.note}}</view>
+        <view class="record-foot">
+          <text class="card-subtitle">{{item.creatorRole}}记录</text>
+          <view class="record-actions">
+            <text class="edit-link" data-id="{{item._id}}" bindtap="openEditModal">编辑</text>
+            <text class="delete-link" data-id="{{item._id}}" bindtap="confirmDelete">删除</text>
+          </view>
+        </view>
+      </view>
+    </view>
+  </block>
+</view>
+
+<!-- 异常排便前24h饮食排查弹窗 -->
+<view wx:if="{{poopDietModal.visible}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closePoopDietModal">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">🔍 异常便前 24 小时饮食回顾</text>
+      <text class="modal-close" bindtap="closePoopDietModal">关闭</text>
+    </view>
+    <view class="poop-diet-banner">
+      <text class="poop-diet-time">排便时间：{{poopDietModal.poopTimeText}}</text>
+      <text class="poop-diet-desc">记录：{{poopDietModal.poopDesc}}</text>
+    </view>
+    <view wx:if="{{poopDietModal.items.length === 0}}" class="empty-state">
+      该次排便前 24 小时内暂无辅食、水果或奶量记录
+    </view>
+    <view wx:for="{{poopDietModal.items}}" wx:key="_id" class="poop-diet-row">
+      <view class="poop-diet-row-head">
+        <text class="pill {{item.tagClass}}">{{item.tag}}</text>
+        <text class="record-time">{{item.timeText}}（{{item.hoursBeforeText}}）</text>
+      </view>
+      <view class="poop-diet-row-body">{{item.content}}</view>
+    </view>
+  </view>
+</view>
+
+<!-- 快捷录入 / 编辑弹窗 -->
+<view wx:if="{{showModal === 'diet'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">🍚 {{editingId ? '编辑宝宝饮食' : '记录宝宝饮食'}}</text>
+      <text class="modal-close" bindtap="closeModal">关闭</text>
+    </view>
+    <view class="form-item">
+      <text class="form-label">餐次</text>
+      <view class="chip-group">
+        <view wx:for="{{mealTypes}}" wx:key="*this" wx:if="{{!editingId || item !== '水果'}}" class="chip {{dietForm.mealType === item ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="onDietSelectMeal">{{item}}</view>
+      </view>
+    </view>
+    <block wx:if="{{dietForm.mealType === '水果' && !editingId}}">
+      <view class="form-item">
+        <text class="form-label">常见水果快选</text>
+        <view class="chip-group">
+          <view wx:for="{{fruitPresets}}" wx:key="*this" class="chip {{dietForm.fruitName === item ? 'chip-active' : ''}}" data-field="fruitName" data-val="{{item}}" bindtap="onDietFruitSelect">{{item}}</view>
+        </view>
+        <input class="form-input" style="margin-top: 12rpx;" placeholder="或手写水果，如：车厘子 / 猕猴桃" value="{{dietForm.fruitName}}" data-field="fruitName" bindinput="onDietInput" />
+      </view>
+      <view class="form-item">
+        <text class="form-label">食用计量（可快选，也可手填数量+单位）</text>
+        <view class="fruit-unit-hint-bar">{{dietFruitUnitHint}}</view>
+        <view class="chip-group">
+          <view wx:for="{{fruitAmounts}}" wx:key="*this" class="chip chip-sm {{dietForm.fruitAmount === item ? 'chip-active' : ''}}" data-field="fruitAmount" data-val="{{item}}" bindtap="onDietFruitSelect">{{item}}</view>
+        </view>
+        <input class="form-input" style="margin-top: 12rpx;" placeholder="或自定义计量，如：6颗 / 半个 / 80g" value="{{dietForm.fruitAmount}}" data-field="fruitAmount" bindinput="onDietInput" />
+        <view class="unit-quick-row">
+          <text class="food-amt-label">参考单位：</text>
+          <view wx:for="{{fruitUnits}}" wx:key="*this" class="chip chip-sm" data-unit="{{item}}" bindtap="onDietFruitUnitTap">{{item}}</view>
+        </view>
+      </view>
+      <view class="form-item">
+        <text class="form-label">宝宝反应</text>
+        <view class="chip-group">
+          <view wx:for="{{fruitReactions}}" wx:key="*this" class="chip {{dietForm.fruitReaction === item ? 'chip-active' : ''}}" data-field="fruitReaction" data-val="{{item}}" bindtap="onDietFruitSelect">{{item}}</view>
+        </view>
+      </view>
+      <view class="form-item">
+        <text class="form-label">备注 / 过敏观察（选填）</text>
+        <input class="form-input" placeholder="例如：切小块自己抓着吃 / 嘴角微红" value="{{dietForm.allergyNote}}" data-field="allergyNote" bindinput="onDietInput" />
+      </view>
+    </block>
+    <block wx:else>
+      <view class="dish-auto-box">
+        <view style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8rpx;">
+          <text class="form-label" style="margin-bottom: 0;">🍳 菜名（选填；点右侧一键拆分纯食材）</text>
+          <text wx:if="{{!editingId}}" class="edit-link" style="font-size:24rpx;" bindtap="reuseLastSameMeal">复用上次同餐次</text>
+        </view>
+        <view class="dish-auto-row">
+          <input
+            class="dish-auto-input"
+            placeholder="如：番茄虾仁鸡蛋面 / 清蒸鳕鱼 / 胡萝卜牛肉软饭"
+            value="{{dietForm.dishName}}"
+            bindinput="onDietDishInput"
+          />
+          <view class="dish-auto-btn" bindtap="onDietAutoClassify">拆分食材</view>
+        </view>
+        <view wx:if="{{dishPreviewTags.length > 0}}" class="dish-preview-tags">
+          <view wx:for="{{dishPreviewTags}}" wx:key="canonical" class="pill pill-blue" style="font-size: 22rpx; padding: 4rpx 12rpx;">{{item.majorLabel}} · {{item.canonical}}</view>
+        </view>
+      </view>
+      <view class="form-item">
+        <text class="form-label">🥗 五大类食材与进食量（食材归食材，仅填纯食材名）</text>
+        <view class="food-group-editor">
+          <view
+            wx:for="{{foodCategories}}"
+            wx:key="key"
+            class="food-group-box {{dietForm.foodGroups[item.key].amount || dietForm.foodGroups[item.key].food ? 'food-group-box-active' : ''}}"
+          >
+            <view class="food-group-top">
+              <text class="food-group-name">{{item.icon}} {{item.label}}</text>
+              <input
+                class="food-group-input"
+                placeholder="{{item.placeholder}}"
+                value="{{dietForm.foodGroups[item.key].food}}"
+                data-cat="{{item.key}}"
+                bindinput="onDietGroupFoodInput"
+              />
+            </view>
+            <view class="food-group-amounts">
+              <text class="food-amt-label">进食量</text>
+              <view
+                wx:for="{{appetiteLevels}}"
+                wx:for-item="amt"
+                wx:key="*this"
+                class="chip chip-sm {{dietForm.foodGroups[item.key].amount === amt ? 'chip-active' : ''}}"
+                data-cat="{{item.key}}"
+                data-val="{{amt}}"
+                bindtap="onDietGroupAmount"
+              >{{amt}}</view>
+            </view>
+          </view>
+        </view>
+      </view>
+      <view class="form-item">
+        <text class="form-label">其他食材 / 补充说明（选填）</text>
+        <input class="form-input" placeholder="例如：配方奶180ml / 蓝莓5颗 / 汤水" value="{{dietForm.food}}" data-field="food" bindinput="onDietInput" />
+      </view>
+      <view class="form-item">
+        <text class="form-label">整顿进食量（随各大类自动推算，也可手动改）</text>
+        <view class="chip-group">
+          <view wx:for="{{appetiteLevels}}" wx:key="*this" class="chip {{dietForm.appetite === item ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="onDietSelectAppetite">{{item}}</view>
+        </view>
+      </view>
+      <view class="form-item switch-row">
+        <text class="form-label" style="margin-bottom:0;">是否首次尝试新食材？</text>
+        <switch checked="{{dietForm.isNewFood}}" color="#F28C5A" bindchange="onDietToggleNewFood" />
+      </view>
+      <view class="form-item">
+        <text class="form-label">消化或过敏观察（有异常才填）</text>
+        <input class="form-input" placeholder="选填，有异常才填，如：嘴角微红，再观察" value="{{dietForm.allergyNote}}" data-field="allergyNote" bindinput="onDietInput" />
+      </view>
+    </block>
+    <view class="form-row-2">
+      <view class="form-item half">
+        <view style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8rpx;">
+          <text class="form-label" style="margin-bottom:0;">日期</text>
+          <view style="display:flex;gap:12rpx;">
+            <text class="edit-link" style="font-size:22rpx;" data-form="dietForm" data-offset="0" bindtap="onQuickModalDate">今天</text>
+            <text class="edit-link" style="font-size:22rpx;" data-form="dietForm" data-offset="-1" bindtap="onQuickModalDate">昨天</text>
+          </view>
+        </view>
+        <picker mode="date" value="{{dietForm.date}}" data-field="date" bindchange="onDietInput"><view class="picker-box">{{dietForm.date}}</view></picker>
+      </view>
+      <view class="form-item half">
+        <text class="form-label">时间</text>
+        <picker mode="time" value="{{dietForm.time}}" data-field="time" bindchange="onDietInput"><view class="picker-box">{{dietForm.time}}</view></picker>
+      </view>
+    </view>
+    <button class="btn-primary" bindtap="submitDiet">{{editingId ? '保存修改' : '保存饮食记录'}}</button>
+  </view>
+</view>
+
+<view wx:if="{{showModal === 'sleep'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">😴 {{editingId ? '编辑宝宝睡眠' : '记录宝宝睡眠'}}</text>
+      <text class="modal-close" bindtap="closeModal">关闭</text>
+    </view>
+    <view class="form-item">
+      <text class="form-label">睡眠类型</text>
+      <view class="chip-group">
+        <view wx:for="{{sleepTypes}}" wx:key="*this" class="chip {{sleepForm.sleepType === item ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="onSleepType">{{item}}</view>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">快捷推算（当前时长：{{sleepForm.durationText}}）</text>
+      <view class="chip-group">
+        <view class="chip" data-mins="30" bindtap="onSleepQuickMinutes">30分</view>
+        <view class="chip" data-mins="45" bindtap="onSleepQuickMinutes">45分</view>
+        <view class="chip" data-mins="60" bindtap="onSleepQuickMinutes">1小时</view>
+        <view class="chip" data-mins="90" bindtap="onSleepQuickMinutes">1.5小时</view>
+        <view class="chip" data-mins="120" bindtap="onSleepQuickMinutes">2小时</view>
+        <view class="chip" data-mins="600" bindtap="onSleepQuickMinutes">夜觉10小时</view>
+      </view>
+    </view>
+    <view class="form-row-2">
+      <view class="form-item half">
+        <text class="form-label">入睡日期</text>
+        <picker mode="date" value="{{sleepForm.startDate}}" data-field="startDate" bindchange="onSleepInput"><view class="picker-box">{{sleepForm.startDate}}</view></picker>
+      </view>
+      <view class="form-item half">
+        <text class="form-label">入睡时间</text>
+        <picker mode="time" value="{{sleepForm.startTime}}" data-field="startTime" bindchange="onSleepInput"><view class="picker-box">{{sleepForm.startTime}}</view></picker>
+      </view>
+    </view>
+    <view class="form-row-2">
+      <view class="form-item half">
+        <text class="form-label">醒来日期</text>
+        <picker mode="date" value="{{sleepForm.endDate}}" data-field="endDate" bindchange="onSleepInput"><view class="picker-box">{{sleepForm.endDate}}</view></picker>
+      </view>
+      <view class="form-item half">
+        <text class="form-label">醒来时间</text>
+        <picker mode="time" value="{{sleepForm.endTime}}" data-field="endTime" bindchange="onSleepInput"><view class="picker-box">{{sleepForm.endTime}}</view></picker>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">睡眠质量</text>
+      <view class="chip-group">
+        <view wx:for="{{sleepQualities}}" wx:key="*this" class="chip {{sleepForm.quality === item ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="onSleepQuality">{{item}}</view>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">备注</text>
+      <input class="form-input" placeholder="选填" value="{{sleepForm.note}}" data-field="note" bindinput="onSleepInput" />
+    </view>
+    <button class="btn-primary" bindtap="submitSleep">{{editingId ? '保存修改' : '保存睡眠记录'}}</button>
+  </view>
+</view>
+
+<view wx:if="{{showModal === 'poop'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">💩 {{editingId ? '编辑排便记录' : '记录大便观察'}}</text>
+      <text class="modal-close" bindtap="closeModal">关闭</text>
+    </view>
+    <view class="form-item">
+      <text class="form-label">性状</text>
+      <view class="chip-group">
+        <view wx:for="{{poopConsistencies}}" wx:key="*this" class="chip {{poopForm.consistency === item ? 'chip-active' : ''}}" data-field="consistency" data-val="{{item}}" bindtap="onPoopSelect">{{item}}</view>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">颜色</text>
+      <view class="chip-group">
+        <view wx:for="{{poopColors}}" wx:key="*this" class="chip {{poopForm.color === item ? 'chip-active' : ''}}" data-field="color" data-val="{{item}}" bindtap="onPoopSelect">{{item}}</view>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">排便量</text>
+      <view class="chip-group">
+        <view wx:for="{{poopAmounts}}" wx:key="*this" class="chip {{poopForm.amount === item ? 'chip-active' : ''}}" data-field="amount" data-val="{{item}}" bindtap="onPoopSelect">{{item}}</view>
+      </view>
+    </view>
+    <view class="form-row-2">
+      <view class="form-item half">
+        <text class="form-label">日期</text>
+        <picker mode="date" value="{{poopForm.date}}" data-field="date" bindchange="onPoopInput"><view class="picker-box">{{poopForm.date}}</view></picker>
+      </view>
+      <view class="form-item half">
+        <text class="form-label">时间</text>
+        <picker mode="time" value="{{poopForm.time}}" data-field="time" bindchange="onPoopInput"><view class="picker-box">{{poopForm.time}}</view></picker>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">观察备注</text>
+      <input class="form-input" placeholder="选填" value="{{poopForm.note}}" data-field="note" bindinput="onPoopInput" />
+    </view>
+    <button class="btn-primary" bindtap="submitPoop">{{editingId ? '保存修改' : '保存排便记录'}}</button>
+  </view>
+</view>
+
+<view wx:if="{{showModal === 'milk'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">🍼 {{editingId ? '编辑喝奶记录' : '记录喝奶'}}</text>
+      <text class="modal-close" bindtap="closeModal">关闭</text>
+    </view>
+    <view class="form-item">
+      <text class="form-label">奶类</text>
+      <view class="chip-group">
+        <view wx:for="{{milkTypes}}" wx:key="*this" class="chip {{milkForm.milkType === item ? 'chip-active' : ''}}" data-field="milkType" data-val="{{item}}" bindtap="onMilkSelect">{{item}}</view>
+      </view>
+    </view>
+    <view wx:if="{{milkForm.milkType === '母乳'}}" class="form-item">
+      <text class="form-label">亲喂侧别</text>
+      <view class="chip-group">
+        <view wx:for="{{breastSides}}" wx:key="*this" class="chip {{milkForm.side === item ? 'chip-active' : ''}}" data-field="side" data-val="{{item}}" bindtap="onMilkSelect">{{item}}</view>
+      </view>
+    </view>
+    <view wx:else class="form-item">
+      <text class="form-label">奶量（ml）</text>
+      <input class="form-input" type="number" value="{{milkForm.amountMl}}" data-field="amountMl" bindinput="onMilkInput" placeholder="例如：180" />
+      <view class="chip-group" style="margin-top: 12rpx;">
+        <view class="chip chip-sm" data-val="120" bindtap="onQuickMilk">120ml</view>
+        <view class="chip chip-sm" data-val="150" bindtap="onQuickMilk">150ml</view>
+        <view class="chip chip-sm" data-val="180" bindtap="onQuickMilk">180ml</view>
+        <view class="chip chip-sm" data-val="200" bindtap="onQuickMilk">200ml</view>
+        <view class="chip chip-sm" data-val="240" bindtap="onQuickMilk">240ml</view>
+      </view>
+    </view>
+    <view class="form-row-2">
+      <view class="form-item half">
+        <text class="form-label">日期</text>
+        <picker mode="date" value="{{milkForm.date}}" data-field="date" bindchange="onMilkInput"><view class="picker-box">{{milkForm.date}}</view></picker>
+      </view>
+      <view class="form-item half">
+        <text class="form-label">时间</text>
+        <picker mode="time" value="{{milkForm.time}}" data-field="time" bindchange="onMilkInput"><view class="picker-box">{{milkForm.time}}</view></picker>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">备注</text>
+      <input class="form-input" placeholder="选填，如：睡前奶" value="{{milkForm.note}}" data-field="note" bindinput="onMilkInput" />
+    </view>
+    <button class="btn-primary" bindtap="submitMilk">{{editingId ? '保存修改' : '保存奶量记录'}}</button>
+  </view>
+</view>
+
+<view wx:if="{{showModal === 'fruit'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">🍓 {{editingId ? '编辑水果记录' : '记录水果'}}</text>
+      <text class="modal-close" bindtap="closeModal">关闭</text>
+    </view>
+    <view class="form-item">
+      <text class="form-label">水果名称</text>
+      <view class="chip-group" style="margin-bottom: 12rpx;">
+        <view wx:for="{{fruitPresets}}" wx:key="*this" class="chip chip-sm {{fruitForm.fruitName === item ? 'chip-active' : ''}}" data-field="fruitName" data-val="{{item}}" bindtap="onFruitSelect">{{item}}</view>
+      </view>
+      <input class="form-input" placeholder="或手动输入水果名称" value="{{fruitForm.fruitName}}" data-field="fruitName" bindinput="onFruitInput" />
+    </view>
+    <view class="form-item">
+      <text class="form-label">食用计量（可快选，也可手填数量+单位）</text>
+      <view class="fruit-unit-hint-bar">{{fruitUnitHint}}</view>
+      <view class="chip-group">
+        <view wx:for="{{fruitAmounts}}" wx:key="*this" class="chip chip-sm {{fruitForm.amount === item ? 'chip-active' : ''}}" data-field="amount" data-val="{{item}}" bindtap="onFruitSelect">{{item}}</view>
+      </view>
+      <input class="form-input" style="margin-top: 12rpx;" placeholder="或自定义计量，如：6颗 / 半个 / 80g" value="{{fruitForm.amount}}" data-field="amount" bindinput="onFruitInput" />
+      <view class="unit-quick-row">
+        <text class="food-amt-label">参考单位：</text>
+        <view wx:for="{{fruitUnits}}" wx:key="*this" class="chip chip-sm" data-unit="{{item}}" bindtap="onFruitUnitTap">{{item}}</view>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">宝宝反应 / 喜好</text>
+      <view class="chip-group">
+        <view wx:for="{{fruitReactions}}" wx:key="*this" class="chip chip-sm {{fruitForm.reaction === item ? 'chip-active' : ''}}" data-field="reaction" data-val="{{item}}" bindtap="onFruitSelect">{{item}}</view>
+      </view>
+    </view>
+    <view class="form-row-2">
+      <view class="form-item half">
+        <text class="form-label">日期</text>
+        <picker mode="date" value="{{fruitForm.date}}" data-field="date" bindchange="onFruitInput"><view class="picker-box">{{fruitForm.date}}</view></picker>
+      </view>
+      <view class="form-item half">
+        <text class="form-label">时间</text>
+        <picker mode="time" value="{{fruitForm.time}}" data-field="time" bindchange="onFruitInput"><view class="picker-box">{{fruitForm.time}}</view></picker>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">备注</text>
+      <input class="form-input" placeholder="选填，如：切小块自己抓着吃" value="{{fruitForm.note}}" data-field="note" bindinput="onFruitInput" />
+    </view>
+    <button class="btn-primary" bindtap="submitFruit">{{editingId ? '保存修改' : '保存水果记录'}}</button>
+  </view>
+</view>
+
+<view wx:if="{{showModal === 'water'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">💧 {{editingId ? '编辑饮水记录' : '记录饮水'}}</text>
+      <text class="modal-close" bindtap="closeModal">关闭</text>
+    </view>
+    <view class="form-item">
+      <text class="form-label">饮品类型</text>
+      <view class="chip-group">
+        <view wx:for="{{waterTypes}}" wx:key="*this" class="chip {{waterForm.waterType === item ? 'chip-active' : ''}}" data-field="waterType" data-val="{{item}}" bindtap="onWaterSelect">{{item}}</view>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">饮水量（选填，ml）</text>
+      <input class="form-input" type="number" value="{{waterForm.amountMl}}" data-field="amountMl" bindinput="onWaterInput" placeholder="不填直接保存记为喝水 1 次" />
+      <view class="chip-group" style="margin-top: 12rpx;">
+        <view class="chip chip-sm" data-val="50" bindtap="onQuickWater">50ml</view>
+        <view class="chip chip-sm" data-val="100" bindtap="onQuickWater">100ml</view>
+        <view class="chip chip-sm" data-val="150" bindtap="onQuickWater">150ml</view>
+        <view class="chip chip-sm" data-val="200" bindtap="onQuickWater">200ml</view>
+      </view>
+    </view>
+    <view class="form-row-2">
+      <view class="form-item half">
+        <text class="form-label">日期</text>
+        <picker mode="date" value="{{waterForm.date}}" data-field="date" bindchange="onWaterInput"><view class="picker-box">{{waterForm.date}}</view></picker>
+      </view>
+      <view class="form-item half">
+        <text class="form-label">时间</text>
+        <picker mode="time" value="{{waterForm.time}}" data-field="time" bindchange="onWaterInput"><view class="picker-box">{{waterForm.time}}</view></picker>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">备注</text>
+      <input class="form-input" placeholder="选填，如：户外回来喝水" value="{{waterForm.note}}" data-field="note" bindinput="onWaterInput" />
+    </view>
+    <button class="btn-primary" bindtap="submitWater">{{editingId ? '保存修改' : '保存饮水记录'}}</button>
+  </view>
+</view>
+
+<view wx:if="{{showModal === 'growth'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">📏 {{editingId ? '编辑成长测量' : '记录身高、体重与头围'}}</text>
+      <text class="modal-close" bindtap="closeModal">关闭</text>
+    </view>
+    <view class="form-row-2">
+      <view class="form-item half">
+        <text class="form-label">身高（cm）</text>
+        <input class="form-input" type="digit" placeholder="82.5" value="{{growthForm.heightCm}}" data-field="heightCm" bindinput="onGrowthInput" />
+      </view>
+      <view class="form-item half">
+        <text class="form-label">体重（kg）</text>
+        <input class="form-input" type="digit" placeholder="11.2" value="{{growthForm.weightKg}}" data-field="weightKg" bindinput="onGrowthInput" />
+      </view>
+    </view>
+    <view class="form-row-2">
+      <view class="form-item half">
+        <text class="form-label">头围（cm，选填）</text>
+        <input class="form-input" type="digit" placeholder="47.5" value="{{growthForm.headCm}}" data-field="headCm" bindinput="onGrowthInput" />
+      </view>
+      <view class="form-item half">
+        <text class="form-label">测量日期</text>
+        <picker mode="date" value="{{growthForm.date}}" data-field="date" bindchange="onGrowthInput">
+          <view class="picker-box">{{growthForm.date}}</view>
+        </picker>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">备注</text>
+      <input class="form-input" placeholder="选填" value="{{growthForm.note}}" data-field="note" bindinput="onGrowthInput" />
+    </view>
+    <button class="btn-primary" bindtap="submitGrowth">{{editingId ? '保存修改' : '保存测量记录'}}</button>
+  </view>
+</view>
+
+<view wx:if="{{showModal === 'outdoor'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">🌳 {{editingId ? '编辑户外活动' : '记录宝宝户外活动'}}</text>
+      <text class="modal-close" bindtap="closeModal">关闭</text>
+    </view>
+    <view class="form-item">
+      <text class="form-label">户外地点</text>
+      <view class="chip-group">
+        <view wx:for="{{outdoorPlaces}}" wx:key="*this" class="chip {{outdoorForm.place === item ? 'chip-active' : ''}}" data-field="place" data-val="{{item}}" bindtap="onOutdoorSelect">{{item}}</view>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">户外时长（分钟）</text>
+      <view class="chip-group" style="margin-bottom: 12rpx;">
+        <view class="chip {{outdoorForm.durationMin === '30' ? 'chip-active' : ''}}" data-field="durationMin" data-val="30" bindtap="onOutdoorSelect">30分钟</view>
+        <view class="chip {{outdoorForm.durationMin === '60' ? 'chip-active' : ''}}" data-field="durationMin" data-val="60" bindtap="onOutdoorSelect">1小时</view>
+        <view class="chip {{outdoorForm.durationMin === '90' ? 'chip-active' : ''}}" data-field="durationMin" data-val="90" bindtap="onOutdoorSelect">1.5小时</view>
+        <view class="chip {{outdoorForm.durationMin === '120' ? 'chip-active' : ''}}" data-field="durationMin" data-val="120" bindtap="onOutdoorSelect">2小时</view>
+      </view>
+      <input class="form-input" type="number" value="{{outdoorForm.durationMin}}" data-field="durationMin" bindinput="onOutdoorInput" />
+    </view>
+    <view class="form-item">
+      <text class="form-label">天气光线</text>
+      <view class="chip-group">
+        <view wx:for="{{outdoorWeathers}}" wx:key="*this" class="chip {{outdoorForm.weather === item ? 'chip-active' : ''}}" data-field="weather" data-val="{{item}}" bindtap="onOutdoorSelect">{{item}}</view>
+      </view>
+    </view>
+    <view class="form-row-2">
+      <view class="form-item half">
+        <text class="form-label">日期</text>
+        <picker mode="date" value="{{outdoorForm.date}}" data-field="date" bindchange="onOutdoorInput"><view class="picker-box">{{outdoorForm.date}}</view></picker>
+      </view>
+      <view class="form-item half">
+        <text class="form-label">时间</text>
+        <picker mode="time" value="{{outdoorForm.time}}" data-field="time" bindchange="onOutdoorInput"><view class="picker-box">{{outdoorForm.time}}</view></picker>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">玩了什么（选填）</text>
+      <input class="form-input" placeholder="例如：滑滑梯、玩沙子、骑平衡车" value="{{outdoorForm.activity}}" data-field="activity" bindinput="onOutdoorInput" />
+    </view>
+    <view class="form-item">
+      <text class="form-label">备注</text>
+      <input class="form-input" placeholder="选填" value="{{outdoorForm.note}}" data-field="note" bindinput="onOutdoorInput" />
+    </view>
+    <button class="btn-primary" bindtap="submitOutdoor">{{editingId ? '保存修改' : '保存户外记录'}}</button>
+  </view>
+</view>

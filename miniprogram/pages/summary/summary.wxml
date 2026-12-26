@@ -1,0 +1,265 @@
+<nav-bar title="成长小结" showBack="{{true}}" />
+<view class="page-container {{elderMode ? 'elder-mode' : ''}}">
+  <!-- 顶部3分段周期切换 -->
+  <view class="top-tabs">
+    <view class="top-tab {{periodKey === 'today' ? 'top-tab-active' : ''}}" data-period="today" bindtap="switchPeriod">日小结</view>
+    <view class="top-tab {{periodKey === 'week' ? 'top-tab-active' : ''}}" data-period="week" bindtap="switchPeriod">周小结</view>
+    <view class="top-tab {{periodKey === 'month' ? 'top-tab-active' : ''}}" data-period="month" bindtap="switchPeriod">月小结</view>
+  </view>
+
+  <block wx:if="{{summary}}">
+    <!-- 往期翻页栏 -->
+    <view class="period-nav-bar">
+      <view class="period-nav-btn" bindtap="prevPeriod">‹ 上一期</view>
+      <view class="period-nav-center" bindtap="resetToCurrentPeriod">
+        <text class="period-nav-range">{{summary.rangeText}}</text>
+        <text wx:if="{{periodOffset > 0}}" class="period-back-tag">点回本期</text>
+      </view>
+      <view class="period-nav-btn {{periodOffset <= 0 ? 'period-nav-disabled' : ''}}" bindtap="nextPeriod">下一期 ›</view>
+    </view>
+
+    <!-- 总览卡片 -->
+    <view class="card hero-summary-card">
+      <view class="hero-summary-head">
+        <view class="hero-summary-left">
+          <view class="card-title hero-summary-title">📊 {{summary.babyName}} · {{summary.shortPeriodLabel || summary.periodLabel}}</view>
+          <view class="card-subtitle hero-summary-age">{{summary.ageText}}{{summary.periodSubLabel ? ' · ' + summary.periodSubLabel : ''}}</view>
+        </view>
+        <view class="hero-count-wrap">
+          <view class="pill pill-warm">共 {{summary.totalRecords}} 条</view>
+          <view wx:if="{{summary.recordsDelta && summary.recordsDelta.text}}" class="delta-tag delta-{{summary.recordsDelta.trend}}">{{summary.recordsDelta.text}}</view>
+        </view>
+      </view>
+
+      <view class="hero-meta-row">
+        <view class="pill pill-green">活跃打卡 {{summary.activeDays}} / {{summary.totalDays}} 天</view>
+        <view class="pill pill-blue" bindtap="goHistory">📅 查看历史明细 ›</view>
+      </view>
+
+      <!-- 全家协同打卡贡献 -->
+      <view wx:if="{{summary.contributors && summary.contributors.length > 0}}" class="contrib-bar">
+        <text class="contrib-label">👨‍👩‍👧 本期协同：</text>
+        <view class="contrib-tags">
+          <view
+            wx:for="{{summary.contributors}}"
+            wx:key="role"
+            class="contrib-chip"
+            hover-class="drill-hover"
+            data-role="{{item.role}}"
+            bindtap="goHistory"
+          >{{item.role}} {{item.count}}条</view>
+        </view>
+      </view>
+
+      <button class="btn-primary" style="margin-top: 22rpx;" bindtap="copyShareText">📋 一键复制小结（发家庭群）</button>
+      <button class="btn-ai-context" bindtap="copyAiContextPrompt">🤖 复制 AI 育儿分析包（贴给大模型深度复盘）</button>
+    </view>
+
+    <!-- 亮点与温和建议 -->
+    <view class="card">
+      <view class="card-title-row">
+        <text class="card-title">✨ 本期亮点与关注建议</text>
+      </view>
+      <view wx:for="{{summary.highlights}}" wx:key="*this" class="tip-banner tip-highlight">✅ {{item}}</view>
+      <view wx:for="{{summary.suggestions}}" wx:key="*this" class="tip-banner tip-suggest">💡 {{item}}</view>
+    </view>
+
+    <!-- 喂养与生活汇总 -->
+    <view class="card">
+      <view class="card-title-row">
+        <text class="card-title">🍼 喂养与日常汇总</text>
+      </view>
+
+      <!-- 奶量 / 饮水 / 水果 3格快览 -->
+      <view class="feed-quick-grid">
+        <view class="feed-quick-box" hover-class="box-hover" data-category="milk" bindtap="goHistory">
+          <text class="feed-quick-val">🍼 {{summary.milk.count}}次</text>
+          <text class="feed-quick-lbl">{{summary.milk.totalMl > 0 ? summary.milk.totalMl + 'ml' : '母乳/奶量'}} ›</text>
+        </view>
+        <view class="feed-quick-box" hover-class="box-hover" data-category="water" bindtap="goHistory">
+          <text class="feed-quick-val">💧 {{summary.water.count}}次</text>
+          <text class="feed-quick-lbl">{{summary.water.totalMl > 0 ? summary.water.totalMl + 'ml' : '日常饮水'}} ›</text>
+        </view>
+        <view class="feed-quick-box" hover-class="box-hover" data-category="fruit" bindtap="goHistory">
+          <text class="feed-quick-val">🍓 {{summary.fruit.count}}次</text>
+          <text class="feed-quick-lbl">水果加餐 ›</text>
+        </view>
+      </view>
+
+      <!-- 饮食结构 -->
+      <view class="section-block section-clickable" hover-class="section-hover" data-category="diet" bindtap="goHistory">
+        <view class="section-head">
+          <text class="section-name">🍚 饮食结构 <text class="drill-chevron">›</text></text>
+          <view class="section-metric-pill pill-warm">共 {{summary.diet.mealCount}} 顿 · 2/3+ {{summary.diet.goodAppetiteRate}}%</view>
+        </view>
+        <view class="diet-mini-tags">
+          <view class="summary-tag tag-gray">🍖 肉禽 {{summary.diet.meatCount}}顿</view>
+          <view class="summary-tag tag-gray">🦐 海鲜 {{summary.diet.seafoodCount}}顿</view>
+          <view class="summary-tag tag-gray">🥚 蛋 {{summary.diet.eggCount}}顿</view>
+          <view class="summary-tag tag-gray">🥬 菜 {{summary.diet.vegCount}}顿</view>
+          <view class="summary-tag tag-gray">🍚 主食 {{summary.diet.stapleCount}}顿</view>
+          <view wx:if="{{summary.diet.uniqueFoodCount > 0}}" class="summary-tag tag-green">食材 {{summary.diet.uniqueFoodCount}}种</view>
+          <view wx:if="{{summary.diet.newFoodCount > 0}}" class="summary-tag tag-blue">新食材 {{summary.diet.newFoodCount}}</view>
+        </view>
+        <view wx:if="{{summary.diet.subCategories && summary.diet.subCategories.length > 0}}" class="subcat-list">
+          <view wx:for="{{summary.diet.subCategories}}" wx:key="subCat" class="subcat-tag">{{item.subCat}} {{item.count}}次{{item.foodsText ? '（' + item.foodsText + '）' : ''}}</view>
+        </view>
+        <view wx:if="{{summary.allergies && summary.allergies.length > 0}}" class="allergy-summary-box">
+          <view class="allergy-summary-title">⚠️ 本期过敏观察（{{summary.allergies.length}} 条）</view>
+          <view wx:for="{{summary.allergies}}" wx:key="index" class="allergy-summary-line">{{item.dateText}} · {{item.food}}：{{item.note}}</view>
+        </view>
+      </view>
+
+      <!-- 睡眠节律 -->
+      <view class="section-block section-clickable" hover-class="section-hover" data-category="sleep" bindtap="goHistory">
+        <view class="section-head">
+          <text class="section-name">😴 睡眠节律 <text class="drill-chevron">›</text></text>
+          <view class="section-metric-pill pill-blue">日均 {{summary.sleep.avgDailyText}} · 平均夜觉 {{summary.sleep.avgNightText}}</view>
+        </view>
+        <view class="section-sub-line">日均小睡 {{summary.sleep.avgNapDurationText}} · 上午觉 {{summary.sleep.morningText}} · 下午觉 {{summary.sleep.afternoonText}} · 夜觉 {{summary.sleep.nightText}}</view>
+
+        <!-- 周小结专属：7天 24小时作息节律图 + 自动结论与建议（随上/下一期翻页） -->
+        <view wx:if="{{summary.periodKey === 'week'}}" class="summary-routine-wrap">
+          <view class="summary-routine-head">
+            <text class="summary-routine-title">📊 7天 24小时作息节律（睡 · 奶 · 餐）</text>
+            <text class="summary-routine-sub">浅紫为夜间</text>
+          </view>
+          <view class="routine-chart-box">
+            <image wx:if="{{routineChartImg}}" src="{{routineChartImg}}" class="routine-chart-canvas" mode="aspectFit" />
+            <canvas type="2d" id="summaryRoutineChart" class="routine-chart-canvas {{routineChartImg ? 'routine-chart-offscreen' : ''}}"></canvas>
+          </view>
+          <view wx:if="{{summary.routineInsight}}" class="routine-insight-box">
+            <view class="routine-insight-head">
+              <text class="routine-insight-title">💡 本周节律结论与建议</text>
+              <text class="pill {{summary.routineInsight.statusClass}} routine-status-pill">{{summary.routineInsight.statusLabel}}</text>
+            </view>
+            <view class="routine-insight-headline">{{summary.routineInsight.headline}}</view>
+            <view wx:for="{{summary.routineInsight.tips}}" wx:key="text" class="routine-tip-item routine-tip-{{item.type}}">
+              <text class="routine-tip-icon">{{item.icon}}</text>
+              <text class="routine-tip-text">{{item.text}}</text>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 户外自然光 -->
+      <view class="section-block section-clickable" hover-class="section-hover" data-category="outdoor" bindtap="goHistory">
+        <view class="section-head">
+          <view class="section-name-wrap">
+            <text class="section-name">🌳 户外自然光 <text class="drill-chevron">›</text></text>
+            <view wx:if="{{summary.outdoor.delta && summary.outdoor.delta.text}}" class="delta-tag delta-{{summary.outdoor.delta.trend}}">{{summary.outdoor.delta.text}}</view>
+          </view>
+          <view class="section-metric-pill pill-green">日均 {{summary.outdoor.avgDailyMin}}/{{summary.outdoor.goalMin}}分 · 达标{{summary.outdoor.goalDays}}天</view>
+        </view>
+        <view class="outdoor-track">
+          <view class="outdoor-fill" style="width: {{summary.outdoor.pct}}%;"></view>
+        </view>
+      </view>
+
+      <!-- 排便 / 尿量 / 护理 / 补剂 / 发热用药 / 就诊 整齐网格 -->
+      <view class="stat-grid-summary">
+        <view class="stat-box {{summary.poop.alertCount > 0 ? 'stat-box-alert' : ''}}" hover-class="box-hover" data-category="poop" bindtap="goHistory">
+          <text class="stat-val">{{summary.poop.count}}次</text>
+          <text class="stat-lbl">排便{{summary.poop.alertCount > 0 ? ' · ' + summary.poop.alertCount + '异常' : ''}} ›</text>
+        </view>
+        <view class="stat-box {{summary.urine.alertCount > 0 ? 'stat-box-alert' : ''}}" hover-class="box-hover" data-category="urine" bindtap="goHistory">
+          <text class="stat-val">{{summary.urine.count}}次</text>
+          <text class="stat-lbl">尿量{{summary.urine.alertCount > 0 ? ' · ' + summary.urine.alertCount + '异常' : ''}} ›</text>
+        </view>
+        <view class="stat-box" hover-class="box-hover" data-category="bath" bindtap="goHistory">
+          <text class="stat-val">{{summary.bath.totalCount}}次</text>
+          <text class="stat-lbl">日常护理 ›</text>
+        </view>
+        <view class="stat-box" hover-class="box-hover" data-category="supplement" bindtap="goHistory">
+          <text class="stat-val">{{summary.health.suppCount}}次</text>
+          <text class="stat-lbl">补剂打卡 ›</text>
+        </view>
+        <view class="stat-box {{summary.health.feverCount > 0 ? 'stat-box-alert' : ''}}" hover-class="box-hover" data-category="health" bindtap="goHistory">
+          <text class="stat-val">{{summary.health.feverCount}}/{{summary.health.medCount}}</text>
+          <text class="stat-lbl">发热/用药 ›</text>
+        </view>
+        <view class="stat-box" hover-class="box-hover" data-category="visit" bindtap="goHistory">
+          <text class="stat-val">{{summary.health.visitCount}}次</text>
+          <text class="stat-lbl">医院就诊 ›</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 特殊事项汇总（当本期有记录时显示） -->
+    <view wx:if="{{summary.specials && summary.specials.length > 0}}" class="card" hover-class="card-hover" data-category="special" bindtap="goHistory">
+      <view class="card-title-row">
+        <text class="card-title">🌟 本期特殊事项</text>
+        <text class="card-subtitle">共 {{summary.specials.length}} 条 ›</text>
+      </view>
+      <view wx:for="{{summary.specials}}" wx:key="_id" class="special-summary-row">
+        <view class="special-summary-top">
+          <view class="summary-tag tag-warm">{{item.category}}</view>
+          <text class="special-summary-title">{{item.title}}</text>
+          <text class="card-subtitle">{{item.dateText}}</text>
+        </view>
+        <view wx:if="{{item.note}}" class="special-summary-note">{{item.note}}</view>
+      </view>
+    </view>
+
+    <!-- 启蒙成长汇总（早教 + 绘本 + 英语） -->
+    <view class="card">
+      <view class="learn-summary-head">
+        <view class="card-title">🎨 早教 · 绘本 · 英语汇总</view>
+        <view class="learn-summary-tags">
+          <view class="summary-tag tag-warm" hover-class="drill-hover" data-category="early_ed" bindtap="goHistory">早教 {{summary.earlyEd.count}}次 ›</view>
+          <view class="summary-tag tag-green" hover-class="drill-hover" data-category="reading" bindtap="goHistory">绘本 {{summary.reading.totalBooks}}本 ›</view>
+          <view class="summary-tag tag-blue" hover-class="drill-hover" data-category="english" bindtap="goHistory">英语 日均{{summary.english.avgDailyMin}}分钟 ›</view>
+        </view>
+      </view>
+
+      <view class="domain-block section-clickable" hover-class="section-hover" data-category="early_ed" bindtap="goHistory">
+        <view class="domain-block-head">
+          <text class="section-sub-inline">五大能区分布</text>
+          <text class="drill-link">明细 ›</text>
+        </view>
+        <view wx:for="{{summary.earlyEd.domains}}" wx:key="name" class="domain-row">
+          <text class="domain-name">{{item.name}}</text>
+          <view class="domain-track">
+            <view class="domain-fill" style="width: {{item.pct}}%;"></view>
+          </view>
+          <text class="domain-cnt">{{item.count}}次</text>
+        </view>
+      </view>
+
+      <!-- 绘本共读汇总 -->
+      <view class="eng-box section-clickable" hover-class="section-hover" data-category="reading" bindtap="goHistory">
+        <view class="eng-row">
+          <view class="section-name-wrap">
+            <text class="section-name">📚 亲子绘本共读 <text class="drill-chevron">›</text></text>
+            <view wx:if="{{summary.reading.delta && summary.reading.delta.text}}" class="delta-tag delta-{{summary.reading.delta.trend}}">{{summary.reading.delta.text}}</view>
+          </view>
+          <text class="section-sub-inline">共读 {{summary.reading.totalBooks}} 本 · {{summary.reading.uniqueBooks}} 书目</text>
+        </view>
+        <view wx:if="{{summary.reading.topBookText}}" class="section-sub-line" style="margin-top: 8rpx;">最爱重读：{{summary.reading.topBookText}}</view>
+      </view>
+
+      <!-- 英语磨耳朵汇总 -->
+      <view class="eng-box section-clickable" hover-class="section-hover" data-category="english" bindtap="goHistory">
+        <view class="eng-row">
+          <view class="section-name-wrap">
+            <text class="section-name">🔤 英语磨耳朵 <text class="drill-chevron">›</text></text>
+            <view wx:if="{{summary.english.delta && summary.english.delta.text}}" class="delta-tag delta-{{summary.english.delta.trend}}">{{summary.english.delta.text}}</view>
+          </view>
+          <text class="section-sub-inline">日均 {{summary.english.avgDailyMin}}/{{summary.english.goalMin}}分 · 达标{{summary.english.goalDays}}天</text>
+        </view>
+        <view wx:if="{{summary.english.spokenWords.length > 0}}" class="diet-mini-tags" style="margin-top: 12rpx;">
+          <view wx:for="{{summary.english.spokenWords}}" wx:key="*this" class="summary-tag tag-blue">{{item}}</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 生长最新快照 -->
+    <view class="card" hover-class="card-hover" data-category="growth" data-ignore-range-if-empty="{{summary.growth.recordCount === 0}}" bindtap="goHistory">
+      <view class="card-title-row" style="margin-bottom: 10rpx;">
+        <text class="card-title">📏 生长最新快照</text>
+        <text class="card-subtitle">本期测量 {{summary.growth.recordCount}} 次 ›</text>
+      </view>
+      <view class="growth-snap">{{summary.growth.latestText}}</view>
+    </view>
+  </block>
+</view>

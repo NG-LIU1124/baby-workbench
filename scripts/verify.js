@@ -1,0 +1,311 @@
+#!/usr/bin/env node
+/**
+ * 宝宝成长工作台 - 轻量自动化回归校验脚本
+ * 用法：node scripts/verify.js
+ *
+ * 校验内容：
+ * 1. cloudfunctions/ 与 miniprogram/ 下全部 JS 文件语法检查
+ * 2. 全部页面与自定义组件的 WXML 事件绑定 vs JS 方法完整性检查
+ * 3. 核心业务工具模块（日期/辅食/用药/穿衣/生长/排课/音频/歌词）关键断言
+ */
+
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const ROOT = path.resolve(__dirname, '..');
+
+function walkJsFiles(dir, out = []) {
+  if (!fs.existsSync(dir)) return out;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) walkJsFiles(full, out);
+    else if (entry.isFile() && entry.name.endsWith('.js')) out.push(full);
+  }
+  return out;
+}
+
+// 1. 全项目 JS 语法检查（进程内解析，耗时 < 50ms）
+function checkAllJsSyntax() {
+  const files = [
+    ...walkJsFiles(path.join(ROOT, 'cloudfunctions')),
+    ...walkJsFiles(path.join(ROOT, 'miniprogram'))
+  ];
+  const errors = [];
+  for (const f of files) {
+    try {
+      const code = fs.readFileSync(f, 'utf8');
+      // 包装为 CommonJS 函数体以支持顶层 return / require 等标准写法
+      new vm.Script(`(function(exports,require,module,__filename,__dirname){${code}\n})`, {
+        filename: path.relative(ROOT, f)
+      });
+    } catch (err) {
+      errors.push(`${path.relative(ROOT, f)}: ${err.message}`);
+    }
+  }
+  assert.strictEqual(errors.length, 0, `JS 语法错误:\n${errors.join('\n')}`);
+  return files.length;
+}
+
+// 2. 全部页面与组件 WXML 事件绑定核对
+function checkWxmlHandlers() {
+  const targets = [];
+  const pagesDir = path.join(ROOT, 'miniprogram/pages');
+  for (const d of fs.readdirSync(pagesDir)) {
+    const dir = path.join(pagesDir, d);
+    if (fs.statSync(dir).isDirectory()) {
+      targets.push({ name: `pages/${d}`, wxml: path.join(dir, `${d}.wxml`), js: path.join(dir, `${d}.js`) });
+    }
+  }
+  const compDir = path.join(ROOT, 'miniprogram/components');
+  if (fs.existsSync(compDir)) {
+    for (const d of fs.readdirSync(compDir)) {
+      const dir = path.join(compDir, d);
+      if (fs.statSync(dir).isDirectory()) {
+        targets.push({ name: `components/${d}`, wxml: path.join(dir, 'index.wxml'), js: path.join(dir, 'index.js') });
+      }
+    }
+  }
+
+  let totalHandlers = 0;
+  const missingList = [];
+  const re = /\b(?:bind|catch)(?:tap|input|change|changing|blur|longpress|touchmove)="([^"]+)"/g;
+
+  for (const t of targets) {
+    if (!fs.existsSync(t.wxml) || !fs.existsSync(t.js)) continue;
+    const wxml = fs.readFileSync(t.wxml, 'utf8');
+    const js = fs.readFileSync(t.js, 'utf8');
+    const missing = new Set();
+    let m;
+    while ((m = re.exec(wxml)) !== null) {
+      totalHandlers += 1;
+      const fn = m[1];
+      if (!new RegExp(`\\b${fn}\\s*\\(`).test(js)) missing.add(fn);
+    }
+    if (missing.size > 0) {
+      missingList.push(`${t.name}: ${Array.from(missing).join(', ')}`);
+    }
+  }
+  assert.strictEqual(missingList.length, 0, `WXML 存在未定义事件方法:\n${missingList.join('\n')}`);
+  return { count: targets.length, totalHandlers };
+}
+
+// 3. 核心业务工具回归断言
+function checkCoreUtils() {
+  // 模拟小程序 wx 存储 API
+  const memStore = {};
+  global.wx = {
+    getStorageSync: (k) => memStore[k],
+    setStorageSync: (k, v) => { memStore[k] = v; },
+    removeStorageSync: (k) => { delete memStore[k]; }
+  };
+
+  // 日期与月龄
+  const { calcBabyAge, formatDate } = require('../miniprogram/utils/date');
+  assert.strictEqual(calcBabyAge('2025-01-31', new Date(2025, 2, 1).getTime()).text, '1个月1天');
+  assert.strictEqual(calcBabyAge('', Date.now()).totalMonths, null);
+  assert(/^\d{4}-\d{2}-\d{2}$/.test(formatDate('2025-05-01T08:00:00Z')));
+
+  // 辅食过敏误判防护 & 食材归类
+  const { isRealAllergyNote, buildAllergySummary } = require('../miniprogram/utils/diet');
+  assert.strictEqual(isRealAllergyNote('无异常'), false);
+  assert.strictEqual(isRealAllergyNote('正常'), false);
+  assert.strictEqual(isRealAllergyNote('嘴角微红'), true);
+  assert.strictEqual(
+    buildAllergySummary(
+      [{ type: 'diet', recordTime: Date.now(), payload: { food: '鸡蛋', allergyNote: '无异常' } }],
+      ''
+    ).totalCount,
+    0
+  );
+  const { classifyFoodItems, autoSplitDishToMajorGroups } = require('../miniprogram/utils/foodTaxonomy');
+  const unknownItem = classifyFoodItems('未知奇异果干')[0];
+  assert.strictEqual(unknownItem && unknownItem.majorKey, 'other');
+  const eggCake = autoSplitDishToMajorGroups('鸡蛋饼');
+  assert(eggCake.groupsText.egg && eggCake.groupsText.staple, '鸡蛋饼应同时拆出蛋类和主食');
+
+  // 退烧药 6h / 4h 安全间隔
+  const { getAntipyreticMinHours } = require('../miniprogram/utils/reminders');
+  assert.strictEqual(getAntipyreticMinHours('布洛芬(美林)'), 6);
+  assert.strictEqual(getAntipyreticMinHours('对乙酰氨基酚(泰诺林)'), 4);
+
+  // 新生儿穿衣 & WHO 5~6岁超界标记
+  const { generateDressingAdvice } = require('../miniprogram/utils/dressing');
+  const newbornAdv = generateDressingAdvice(
+    { minTemp: 20, maxTemp: 24, curTemp: 22, condition: '晴', windKmh: 5, humidity: 50 },
+    '2个月',
+    2
+  );
+  assert(newbornAdv && newbornAdv.levelTag);
+  const { evaluateGrowth } = require('../miniprogram/utils/who');
+  assert.strictEqual(evaluateGrowth('weight', 'boy', 66, 20).outOfWhoRange, true);
+
+  // 音频亚秒级计时累计
+  const origNow = Date.now;
+  let fakeNow = 1700000000000;
+  Date.now = () => fakeNow;
+  const tracker = require('../miniprogram/utils/sssAudioTracker');
+  tracker.startSession({ songId: 'sss_2_1', songTitle: 'Twinkle', songZhTitle: '小星星' });
+  for (let i = 0; i < 8; i++) {
+    fakeNow += 250;
+    tracker.getTodayPlaybackSec();
+  }
+  assert.strictEqual(tracker.getTodayPlaybackSec(), 2, '250ms 回调应准确累计满 2 秒');
+  assert.strictEqual(tracker.getSessionPlaybackSec(), 2);
+  tracker.stopSession();
+  Date.now = origNow;
+
+  // 时间轴提词扩展接口（公开仓库默认留空；若本地配置了时间轴词库则校验无乱码）
+  const { SSS_TIMED_LYRICS, getTimedLyricsBySongId } = require('../miniprogram/utils/sssLyrics');
+  assert(Array.isArray(getTimedLyricsBySongId('sss_4_1')));
+  for (const [id, lines] of Object.entries(SSS_TIMED_LYRICS)) {
+    assert(Array.isArray(lines), `时间轴提词结构异常 (${id})`);
+    for (const l of lines) {
+      assert(!/[|•©®]/.test(l.en), `歌词存在乱码字符 (${id}): ${l.en}`);
+    }
+  }
+  const { matchSongTitleInRecord, buildSssSchedule } = require('../miniprogram/utils/learningPlan');
+  assert.strictEqual(
+    matchSongTitleInRecord(
+      { payload: { resource: '英文儿歌 - This Is the Way We Brush Our Teeth' } },
+      'This Is the Way'
+    ),
+    false
+  );
+  const sched = buildSssSchedule({ totalMonths: 18, stageKey: 'stage3', records: [], mastery: {}, nowTs: Date.now() });
+  assert(sched.allSongs.length > 0 && sched.allSongs.every((s) => s.stageKey === 'stage3'));
+
+  // 早教变体检索
+  const { filterStageItems } = require('../miniprogram/utils/earlyEdStandards');
+  const { getPracticeVariants } = require('../miniprogram/utils/earlyEdVariants');
+  const hits = filterStageItems({ month: 18, domain: '全部', keyword: '抱枕', getVariants: getPracticeVariants });
+  assert(hits.length > 0 && hits[0].matchedVariantIdx >= 1);
+
+  // 家庭复杂邀请码格式规范化、生成与老版 6 位兼容
+  const {
+    normalizeInviteCode,
+    isValidInviteCodeFormat,
+    isComplexInviteCode,
+    generateLocalDemoInviteCode
+  } = require('../miniprogram/utils/inviteCode');
+  assert.strictEqual(normalizeInviteCode(' k7m9x4p2q8r5 '), 'K7M9-X4P2-Q8R5');
+  assert.strictEqual(normalizeInviteCode('k7m9－x4p2－q8r5'), 'K7M9-X4P2-Q8R5');
+  assert.strictEqual(normalizeInviteCode(' 603533 '), '603533');
+  assert.strictEqual(isValidInviteCodeFormat('K7M9-X4P2-Q8R5'), true);
+  assert.strictEqual(isValidInviteCodeFormat('603533'), true);
+  assert.strictEqual(isValidInviteCodeFormat('12345'), false);
+  const demoCode = generateLocalDemoInviteCode();
+  assert.strictEqual(isComplexInviteCode(demoCode), true, `生成的复杂邀请码应为 4-4-4 字母数字混合: ${demoCode}`);
+  assert(!/[01ILO]/.test(demoCode), `邀请码不应包含易混淆字符 0/1/I/L/O: ${demoCode}`);
+
+  // 首页进行中睡眠计时状态协调（防切换页面/退出重进/未同步/旧拉取误清计时）
+  const { reconcileActiveSleepState } = require('../miniprogram/utils/analytics');
+  const baseTs = 1750000000000;
+  // 1) 本地开启但尚未确认写入云端：即使超过 15 秒且云端为 null，也应保留本地并重试推送
+  const unsyncedDecision = reconcileActiveSleepState({
+    localSleep: { startTime: baseTs - 60000, creatorRole: '妈妈', startedLocallyAt: baseTs - 60000, cloudSynced: false },
+    remoteSleep: null,
+    hasRemoteField: true,
+    isOfflineSnapshot: false,
+    loadStartedAt: baseTs,
+    familyUpdatedAt: baseTs - 120000,
+    now: baseTs
+  });
+  assert.strictEqual(unsyncedDecision.action, 'keep_local');
+  assert.strictEqual(unsyncedDecision.shouldRetryPush, true);
+  // 2) 本地已同步，但拉取发起早于同步时间：旧快照不能误清
+  const staleFetchDecision = reconcileActiveSleepState({
+    localSleep: { startTime: baseTs - 30000, creatorRole: '妈妈', startedLocallyAt: baseTs - 30000, cloudSynced: true, syncedAt: baseTs - 20000 },
+    remoteSleep: null,
+    hasRemoteField: true,
+    isOfflineSnapshot: false,
+    loadStartedAt: baseTs - 25000,
+    familyUpdatedAt: baseTs - 26000,
+    now: baseTs
+  });
+  assert.strictEqual(staleFetchDecision.action, 'keep_local');
+  // 3) 离线快照不能误清本地计时
+  const offlineDecision = reconcileActiveSleepState({
+    localSleep: { startTime: baseTs - 30000, creatorRole: '妈妈', cloudSynced: true, syncedAt: baseTs - 25000 },
+    remoteSleep: null,
+    hasRemoteField: true,
+    isOfflineSnapshot: true,
+    loadStartedAt: baseTs,
+    now: baseTs
+  });
+  assert.strictEqual(offlineDecision.action, 'keep_local');
+  // 4) 其他家人确认在同步后结束了睡眠：应正常清理本地计时
+  const remoteEndedDecision = reconcileActiveSleepState({
+    localSleep: { startTime: baseTs - 600000, creatorRole: '妈妈', cloudSynced: true, syncedAt: baseTs - 590000 },
+    remoteSleep: null,
+    hasRemoteField: true,
+    isOfflineSnapshot: false,
+    loadStartedAt: baseTs - 1000,
+    familyUpdatedAt: baseTs - 5000,
+    now: baseTs
+  });
+  assert.strictEqual(remoteEndedDecision.action, 'clear_local');
+  // 5) 本地刚结束睡眠，紧接着的刷新若拿到旧 remoteSleep 不应复活计时
+  const noResurrectDecision = reconcileActiveSleepState({
+    localSleep: null,
+    remoteSleep: { startTime: baseTs - 600000, creatorRole: '妈妈', updatedAt: baseTs - 600000 },
+    hasRemoteField: true,
+    isOfflineSnapshot: false,
+    loadStartedAt: baseTs,
+    clearedLocallyAt: baseTs - 1000,
+    now: baseTs
+  });
+  assert.strictEqual(noResurrectDecision.action, 'ignore');
+
+  // 首页聚合读取与本地 SWR 快照回归检查（本地演示模式下直接验证）
+  const storage = require('../miniprogram/services/storage');
+  assert.strictEqual(typeof storage.getHomeSnapshot, 'function');
+  assert.strictEqual(typeof storage.loadHomeWorkbench, 'function');
+  assert.strictEqual(typeof storage.getLastMutationTime, 'function');
+  const localSnap = storage.getHomeSnapshot();
+  assert(localSnap && localSnap.ctx && localSnap.ctx.family && Array.isArray(localSnap.records));
+
+  // Open-Meteo 署名与防误提交敏感校验逻辑回归检查
+  const weatherSrc = fs.readFileSync(path.join(ROOT, 'miniprogram/utils/weather.js'), 'utf8');
+  assert(weatherSrc.includes('实时天气 · Open-Meteo'), 'weather.js 应保留 Open-Meteo 数据来源署名');
+  const sensitiveGuard = require('./check-sensitive-staged');
+  assert.strictEqual(
+    sensitiveGuard.validateEnvTemplateCode('module.exports = { CLOUD_ENV_ID: "", AUDIO_CLOUD_BASE_ID: "" };').length,
+    0
+  );
+  assert(
+    sensitiveGuard.validateEnvTemplateCode('module.exports = { CLOUD_ENV_ID: "cloud1-demo123" };').length > 0,
+    '非空 CLOUD_ENV_ID 应被防误提交脚本拦截'
+  );
+  assert.strictEqual(
+    sensitiveGuard.validateLyricsTemplateCode('const SSS_TIMED_LYRICS = {}; module.exports = { SSS_TIMED_LYRICS };').length,
+    0
+  );
+  assert(
+    sensitiveGuard.validateLyricsTemplateCode('const SSS_TIMED_LYRICS = { sss_1_1: [{ t: 1, en: "hi" }] }; module.exports = { SSS_TIMED_LYRICS };').length > 0,
+    '非空歌词表应被防误提交脚本拦截'
+  );
+  assert.strictEqual(
+    sensitiveGuard.findForbiddenStagedPaths(['.env.example', 'README.md']).length,
+    0
+  );
+  assert.strictEqual(
+    sensitiveGuard.findForbiddenStagedPaths(['.env.local', 'AGENTS.md', 'a.mp3']).length,
+    3
+  );
+}
+
+try {
+  const t0 = Date.now();
+  const jsCount = checkAllJsSyntax();
+  const { count: targetCount, totalHandlers } = checkWxmlHandlers();
+  checkCoreUtils();
+  console.log(
+    `[VERIFY PASS] ${jsCount} JS files | ${targetCount} pages/components (${totalHandlers} WXML handlers) | core assertions OK (${Date.now() - t0}ms)`
+  );
+} catch (err) {
+  console.error('[VERIFY FAIL]', err && err.message ? err.message : err);
+  process.exit(1);
+}

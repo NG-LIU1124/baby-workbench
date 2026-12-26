@@ -1,0 +1,1088 @@
+.top-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: #EFE9DF;
+  border-radius: 26rpx;
+  padding: 8rpx;
+  gap: 8rpx;
+  margin-bottom: 24rpx;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.top-tab {
+  text-align: center;
+  padding: 15rpx 8rpx;
+  font-size: 31rpx;
+  white-space: nowrap;
+  color: #6B6258;
+  border-radius: 20rpx;
+}
+
+.top-tab-active {
+  background: #FFFFFF;
+  color: #E06E38;
+  font-weight: 700;
+  box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.05);
+}
+
+.action-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-bottom: 20rpx;
+  flex-wrap: wrap;
+}
+
+.plan-card-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+  margin-bottom: 16rpx;
+}
+
+.plan-card-sub {
+  display: block;
+}
+
+.action-btns {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-wrap: wrap;
+}
+
+.outline-btn {
+  background: #FFFFFF;
+  color: #E06E38;
+  border: 2rpx solid #F4C3A7;
+  font-size: 27rpx;
+  font-weight: 600;
+  padding: 11rpx 20rpx;
+  border-radius: 999rpx;
+}
+
+.outline-btn-blue {
+  color: #3E78B2;
+  border-color: #B9D4EE;
+  background: #F4F9FE;
+}
+
+.add-mini-btn {
+  background: #F28C5A;
+  color: #FFFFFF;
+  font-size: 28rpx;
+  font-weight: 600;
+  padding: 13rpx 24rpx;
+  border-radius: 999rpx;
+  flex-shrink: 0;
+}
+
+.empty-state-compact {
+  padding: 20rpx 16rpx;
+  text-align: center;
+  font-size: 25rpx;
+  color: #8C857B;
+  background: #FAF7F2;
+  border-radius: 16rpx;
+  margin-top: 8rpx;
+}
+
+.plan-row {
+  padding: 22rpx 0;
+  border-bottom: 2rpx solid #F5EFE6;
+}
+
+.plan-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.plan-row-done {
+  opacity: 0.78;
+}
+
+.plan-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.plan-title {
+  font-size: 34rpx;
+  font-weight: 600;
+  color: #2D261F;
+  flex: 1;
+}
+
+.plan-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8rpx;
+  flex-wrap: wrap;
+  gap: 8rpx;
+}
+
+.plan-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 14rpx;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.plan-actions-left {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  flex-wrap: wrap;
+}
+
+.done-btn {
+  background: #EAF8F0;
+  color: #2F8E5B;
+  font-size: 28rpx;
+  font-weight: 600;
+  padding: 12rpx 22rpx;
+  border-radius: 999rpx;
+}
+
+.restore-btn {
+  background: #F3EFE9;
+  color: #6B6258;
+  font-size: 26rpx;
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  flex-shrink: 0;
+}
+
+.later-collapse-bar {
+  margin-top: 20rpx;
+  padding: 18rpx 20rpx;
+  background: #FAF6F0;
+  border-radius: 16rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.later-collapse-text {
+  font-size: 25rpx;
+  font-weight: 600;
+  color: #5C534A;
+}
+
+.later-collapse-arrow {
+  font-size: 23rpx;
+  color: #E06E38;
+  font-weight: 600;
+}
+
+.done-text {
+  text-decoration: line-through;
+  color: #8C857B;
+}
+
+.edit-link {
+  font-size: 28rpx;
+  color: #417DB8;
+  font-weight: 600;
+  padding: 4rpx 8rpx;
+}
+
+.delete-link {
+  font-size: 28rpx;
+  color: #9E9589;
+  padding: 4rpx 8rpx;
+}
+
+.clear-link {
+  font-size: 24rpx;
+  color: #E06E38;
+  font-weight: 600;
+}
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.form-row-2 {
+  display: flex;
+  gap: 18rpx;
+}
+
+.half {
+  flex: 1;
+}
+
+.date-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 31rpx;
+  font-weight: 700;
+  color: #2D261F;
+  background: #FFF4EA;
+  border: 2rpx solid #F4DFCC;
+  padding: 14rpx 20rpx;
+  border-radius: 16rpx;
+  margin-top: 18rpx;
+  margin-bottom: 8rpx;
+}
+
+.date-group-header-count {
+  font-size: 29rpx;
+  font-weight: 700;
+  color: #E06E38;
+}
+
+.record-row {
+  padding: 20rpx 0;
+  border-bottom: 2rpx solid #F5EFE6;
+}
+
+.record-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.record-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-bottom: 10rpx;
+}
+
+.record-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-wrap: wrap;
+}
+
+.record-title-main {
+  font-size: 33rpx;
+  font-weight: 700;
+  color: #2D261F;
+}
+
+.record-time {
+  font-size: 26rpx;
+  color: #7A7267;
+  flex-shrink: 0;
+}
+
+.record-body {
+  font-size: 31rpx;
+  color: #2D261F;
+  line-height: 1.55;
+}
+
+.record-note {
+  font-size: 28rpx;
+  color: #6B6258;
+  margin-top: 6rpx;
+}
+
+.followup-tag {
+  display: inline-block;
+  margin-top: 10rpx;
+  font-size: 23rpx;
+  color: #D46A2E;
+  background: #FFF3E8;
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  font-weight: 600;
+}
+
+.photo-thumb-row {
+  display: flex;
+  gap: 12rpx;
+  margin-top: 12rpx;
+  flex-wrap: wrap;
+}
+
+.photo-thumb {
+  width: 132rpx;
+  height: 132rpx;
+  border-radius: 14rpx;
+  background: #F5EFE6;
+  border: 2rpx solid #EFE8DD;
+}
+
+.record-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12rpx;
+}
+
+.load-more-btn {
+  margin-top: 20rpx;
+  padding: 18rpx 0;
+  text-align: center;
+  font-size: 25rpx;
+  font-weight: 600;
+  color: #E06E38;
+  background: #FFF6F0;
+  border-radius: 14rpx;
+}
+
+.nursing-card {
+  background: linear-gradient(135deg, #FFFFFF 0%, #FFF7F4 100%);
+  border: 2rpx solid #F4DDD3;
+}
+
+.nursing-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  flex-wrap: wrap;
+}
+
+.nursing-temp {
+  font-size: 28rpx;
+  font-weight: 700;
+  padding: 10rpx 20rpx;
+  border-radius: 999rpx;
+}
+
+.nursing-advice {
+  font-size: 30rpx;
+  color: #2D261F;
+  line-height: 1.55;
+  margin-top: 16rpx;
+}
+
+.red-flag-box {
+  margin-top: 14rpx;
+  padding: 16rpx 18rpx;
+  border-radius: 14rpx;
+  background: #FFF1F0;
+  border: 2rpx solid #F5C2C0;
+  color: #C43E3E;
+  font-size: 28rpx;
+  line-height: 1.55;
+  font-weight: 600;
+}
+
+.antipyretic-list {
+  margin-top: 12rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.antipyretic-item {
+  background: #F3F8FD;
+  border: 2rpx solid #D4E6F6;
+  border-radius: 14rpx;
+  padding: 12rpx 16rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.antipyretic-item-warn {
+  background: #FFF2F2;
+  border-color: #F4C4C4;
+}
+
+.antipyretic-name {
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #3E362E;
+}
+
+.antipyretic-status {
+  font-size: 24rpx;
+  color: #417DB8;
+  line-height: 1.4;
+}
+
+.antipyretic-item-warn .antipyretic-status {
+  color: #D64545;
+  font-weight: 600;
+}
+
+.nursing-med {
+  font-size: 25rpx;
+  color: #417DB8;
+  margin-top: 10rpx;
+}
+
+.nursing-med-warn {
+  color: #D64545;
+  font-weight: 600;
+}
+
+.copy-btn {
+  margin-top: 20rpx;
+}
+
+.temp-chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14rpx;
+  margin-bottom: 12rpx;
+}
+
+.range-pills {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-wrap: nowrap;
+}
+
+.range-pill {
+  font-size: 24rpx;
+  color: #6B6258;
+  background: #F3EFE9;
+  padding: 8rpx 16rpx;
+  border-radius: 999rpx;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.range-pill-active {
+  background: #F28C5A;
+  color: #FFFFFF;
+  font-weight: 600;
+}
+
+.chart-legend-sub {
+  margin-top: 4rpx;
+  margin-bottom: 12rpx;
+}
+
+.chart-box {
+  position: relative;
+  width: 100%;
+  height: 360rpx;
+  overflow: hidden;
+}
+
+.chart-canvas {
+  width: 100%;
+  height: 360rpx;
+  display: block;
+}
+
+.chart-canvas-offscreen {
+  position: fixed;
+  left: -9999rpx;
+  top: 0;
+  width: 640rpx;
+  height: 360rpx;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.medicine-status-card {
+  background: linear-gradient(135deg, #FFFFFF 0%, #EFF6FC 100%);
+  border: 2rpx solid #D4E6F6;
+}
+
+.medicine-status-warn {
+  background: linear-gradient(135deg, #FFFFFF 0%, #FFF2F2 100%);
+  border-color: #F4C4C4;
+}
+
+.med-card-head-left {
+  flex: 1;
+}
+
+.medicine-status-text {
+  font-size: 25rpx;
+  color: #417DB8;
+  margin-top: 8rpx;
+}
+
+.record-foot-actions {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+}
+
+.med-notice-btn {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #E06E38;
+  background: #FFF2EA;
+  border: 2rpx solid #F4C3A7;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+}
+
+.med-notice-btn-done {
+  color: #2E8B57;
+  background: #EAF7EF;
+  border-color: #B7E4C7;
+}
+
+/* 弹窗新增组件样式 */
+.modal-sheet {
+  max-height: 85vh;
+  overflow-y: auto;
+}
+
+.complete-plan-name {
+  font-size: 29rpx;
+  font-weight: 700;
+  color: #3E362E;
+  background: #FAF6F0;
+  padding: 16rpx 20rpx;
+  border-radius: 14rpx;
+  margin-bottom: 20rpx;
+}
+
+.optional-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+
+.optional-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 16rpx;
+  padding: 18rpx 18rpx;
+  border-radius: 16rpx;
+  background: #FAF7F2;
+  border: 2rpx solid #EFE8DD;
+}
+
+.optional-item-active {
+  background: #FFF5EE;
+  border-color: #F28C5A;
+}
+
+.optional-check {
+  width: 40rpx;
+  height: 40rpx;
+  border-radius: 50%;
+  border: 3rpx solid #D5C9BC;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #FFFFFF;
+  flex-shrink: 0;
+  margin-top: 2rpx;
+}
+
+.optional-item-active .optional-check {
+  background: #F28C5A;
+  border-color: #F28C5A;
+}
+
+.optional-body {
+  flex: 1;
+}
+
+.optional-name-row {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-wrap: wrap;
+}
+
+.optional-name {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #3E362E;
+}
+
+.std-import-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  flex-wrap: wrap;
+  margin-bottom: 14rpx;
+}
+
+.std-import-filters {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.std-import-batch {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+}
+
+.std-import-scroll {
+  max-height: 48vh;
+}
+
+.std-import-scroll .optional-item {
+  margin-bottom: 12rpx;
+}
+
+.std-item-disabled {
+  opacity: 0.62;
+  background: #F4F2EE;
+}
+
+.std-item-disabled .optional-check {
+  background: #B8B0A6;
+  border-color: #B8B0A6;
+}
+
+.std-item-head {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  flex-wrap: wrap;
+}
+
+.std-item-right {
+  flex-shrink: 0;
+  margin-left: 8rpx;
+}
+
+.optional-desc {
+  font-size: 23rpx;
+  color: #7A7267;
+  margin-top: 4rpx;
+  line-height: 1.4;
+}
+
+.temp-stepper-row {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+}
+
+.step-btn {
+  padding: 18rpx 22rpx;
+  background: #FFF2EA;
+  color: #E06E38;
+  border: 2rpx solid #F4C3A7;
+  border-radius: 14rpx;
+  font-size: 26rpx;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.temp-input {
+  flex: 1;
+  text-align: center;
+  font-weight: 700;
+  font-size: 32rpx;
+}
+
+.link-med-box {
+  background: #FFF8F4;
+  border: 2rpx solid #F5DFD3;
+  border-radius: 14rpx;
+  padding: 14rpx 18rpx;
+}
+
+.link-med-panel {
+  background: #FAF7F2;
+  border-radius: 16rpx;
+  padding: 18rpx;
+  margin-bottom: 20rpx;
+}
+
+.photo-uploader {
+  display: flex;
+  gap: 14rpx;
+  flex-wrap: wrap;
+}
+
+.photo-slot-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8rpx;
+}
+
+.photo-slot {
+  position: relative;
+  width: 148rpx;
+  height: 148rpx;
+}
+
+.photo-ocr-btn {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #3E78B2;
+  background: #F0F7FD;
+  border: 2rpx solid #C4DCF2;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+}
+
+.form-textarea {
+  width: 100%;
+  min-height: 120rpx;
+  background: #FAF7F2;
+  border: 2rpx solid #EFE8DD;
+  border-radius: 16rpx;
+  padding: 18rpx 22rpx;
+  font-size: 28rpx;
+  color: #3E362E;
+  line-height: 1.5;
+  box-sizing: border-box;
+}
+
+.auto-ocr-bar {
+  background: #FFF8F4;
+  border: 2rpx solid #F5DFD3;
+  border-radius: 14rpx;
+  padding: 10rpx 16rpx;
+  margin-bottom: 14rpx;
+}
+
+.auto-ocr-label {
+  font-size: 24rpx;
+  color: #5C534A;
+  font-weight: 600;
+}
+
+.ocr-status-bar {
+  font-size: 24rpx;
+  color: #3E78B2;
+  background: #EFF6FC;
+  border-radius: 12rpx;
+  padding: 10rpx 16rpx;
+  margin-bottom: 14rpx;
+  font-weight: 600;
+}
+
+.photo-slot-img {
+  width: 148rpx;
+  height: 148rpx;
+  border-radius: 14rpx;
+  border: 2rpx solid #EFE8DD;
+}
+
+.photo-remove {
+  position: absolute;
+  top: -10rpx;
+  right: -10rpx;
+  width: 38rpx;
+  height: 38rpx;
+  border-radius: 50%;
+  background: rgba(62, 54, 46, 0.85);
+  color: #FFFFFF;
+  font-size: 26rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.photo-add-box {
+  width: 148rpx;
+  height: 148rpx;
+  border-radius: 14rpx;
+  border: 2rpx dashed #D8CEC2;
+  background: #FAF7F2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #8C857B;
+}
+
+.photo-add-plus {
+  font-size: 42rpx;
+  line-height: 1;
+}
+
+.photo-add-text {
+  font-size: 22rpx;
+  margin-top: 6rpx;
+}
+
+.followup-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10rpx;
+}
+
+.hospital-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.hospital-input {
+  flex: 1;
+}
+
+.hospital-drop-btn {
+  padding: 18rpx 20rpx;
+  background: #FFF2EA;
+  color: #E06E38;
+  border: 2rpx solid #F4C3A7;
+  border-radius: 14rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.hospital-dropdown {
+  margin-top: 10rpx;
+  background: #FFFFFF;
+  border: 2rpx solid #EFE5D8;
+  border-radius: 16rpx;
+  max-height: 280rpx;
+  overflow-y: auto;
+  box-shadow: 0 8rpx 20rpx rgba(62, 54, 46, 0.08);
+}
+
+.hospital-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20rpx 22rpx;
+  border-bottom: 2rpx solid #F7F2EA;
+  font-size: 27rpx;
+  color: #3E362E;
+}
+
+.hospital-option:last-child {
+  border-bottom: none;
+}
+
+.hospital-option-active {
+  background: #FFF6F0;
+  color: #E06E38;
+  font-weight: 600;
+}
+
+.hospital-option-check {
+  color: #E06E38;
+  font-weight: 700;
+}
+
+/* 长辈超大字模式专项适配（3×2网格零隐藏，筛选胶囊通栏齐排） */
+.elder-mode .top-tabs {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10rpx;
+  padding: 10rpx;
+}
+
+.elder-mode .top-tab {
+  font-size: 36rpx;
+  padding: 18rpx 6rpx;
+}
+
+.elder-mode .temp-chart-head {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14rpx;
+}
+
+.elder-mode .range-pills {
+  width: 100%;
+  justify-content: space-between;
+  gap: 10rpx;
+}
+
+.elder-mode .range-pill {
+  flex: 1;
+  font-size: 30rpx;
+  padding: 12rpx 8rpx;
+  white-space: nowrap;
+}
+
+.elder-mode .med-chip-del {
+  width: 44rpx;
+  height: 44rpx;
+  line-height: 42rpx;
+  font-size: 28rpx;
+}
+
+.elder-mode .plan-title,
+.elder-mode .record-title-main,
+.elder-mode .optional-name {
+  font-size: 40rpx;
+}
+
+.elder-mode .record-body,
+.elder-mode .nursing-advice,
+.elder-mode .antipyretic-name,
+.elder-mode .antipyretic-status,
+.elder-mode .red-flag-box,
+.elder-mode .urine-latest-bar {
+  font-size: 35rpx;
+}
+
+.elder-mode .done-btn,
+.elder-mode .outline-btn,
+.elder-mode .add-mini-btn,
+.elder-mode .med-notice-btn,
+.elder-mode .edit-link,
+.elder-mode .delete-link,
+.elder-mode .range-pill,
+.elder-mode .urine-quick-link-text,
+.elder-mode .urine-quick-link-go,
+.elder-mode .custom-interval-unit,
+.elder-mode .remind-preview-tip,
+.elder-mode .dosage-ref-title,
+.elder-mode .dosage-ref-weight,
+.elder-mode .dosage-ref-line,
+.elder-mode .dosage-ref-warn {
+  font-size: 33rpx;
+}
+
+.urine-hero-card {
+  background: linear-gradient(135deg, #FFFFFF 0%, #EDF7FD 100%);
+  border: 2rpx solid #CFE6F7;
+}
+
+.urine-head-btns {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-shrink: 0;
+}
+
+.urine-latest-bar {
+  background: rgba(255, 255, 255, 0.85);
+  border-radius: 14rpx;
+  padding: 12rpx 16rpx;
+  font-size: 27rpx;
+  font-weight: 600;
+  color: #2E5F8A;
+  margin-top: 10rpx;
+}
+
+.urine-quick-link {
+  margin-top: 14rpx;
+  padding: 12rpx 16rpx;
+  background: #EDF7FD;
+  border: 2rpx solid #CFE6F7;
+  border-radius: 14rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.urine-quick-link-text {
+  font-size: 25rpx;
+  font-weight: 600;
+  color: #2E5F8A;
+  flex: 1;
+}
+
+.urine-quick-link-go {
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #417DB8;
+  flex-shrink: 0;
+}
+
+.med-chip-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.med-chip-del {
+  position: absolute;
+  top: -10rpx;
+  right: -10rpx;
+  width: 34rpx;
+  height: 34rpx;
+  border-radius: 50%;
+  background: #E55B5B;
+  color: #FFFFFF;
+  font-size: 22rpx;
+  font-weight: 700;
+  line-height: 32rpx;
+  text-align: center;
+}
+
+.custom-interval-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin-top: 12rpx;
+}
+
+.custom-interval-input {
+  flex: 1;
+}
+
+.custom-interval-unit {
+  font-size: 27rpx;
+  font-weight: 600;
+  color: #5C5248;
+  flex-shrink: 0;
+}
+
+.remind-preview-tip {
+  margin-top: 10rpx;
+  font-size: 25rpx;
+  color: #E06E38;
+  font-weight: 600;
+}
+
+.dosage-ref-box {
+  margin-bottom: 18rpx;
+  padding: 16rpx 18rpx;
+  border-radius: 16rpx;
+  background: #FFF8EE;
+  border: 2rpx solid #F4D7B0;
+}
+
+.dosage-ref-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8rpx;
+  margin-bottom: 8rpx;
+}
+
+.dosage-ref-title {
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #8A4B12;
+}
+
+.dosage-ref-weight {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #B4651D;
+  background: #FFFFFF;
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+}
+
+.dosage-ref-line {
+  font-size: 24rpx;
+  color: #4A3B2B;
+  line-height: 1.5;
+}
+
+.dosage-ref-warn {
+  margin-top: 8rpx;
+  font-size: 23rpx;
+  font-weight: 600;
+  color: #C93B3B;
+  line-height: 1.45;
+}

@@ -1,0 +1,69 @@
+.tab-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(255, 255, 255, 0.97);
+  backdrop-filter: blur(12px);
+  border-top: 2rpx solid #F0EAE0;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: 12rpx 14rpx calc(12rpx + env(safe-area-inset-bottom));
+  z-index: 800;
+}
+
+.tab-item {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+}
+
+.tab-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8rpx 16rpx;
+  border-radius: 24rpx;
+  color: #8C857B;
+  min-width: 108rpx;
+  box-sizing: border-box;
+}
+
+.tab-pill-active {
+  background: #FFF1E7;
+  color: #E7743E;
+}
+
+.tab-icon {
+  font-size: 42rpx;
+  line-height: 1.2;
+}
+
+.tab-text {
+  font-size: 27rpx;
+  margin-top: 4rpx;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* 长辈超大字模式：图标与文字同步放大，2字短标签清晰疏朗 */
+.tab-bar-elder {
+  padding: 14rpx 10rpx calc(14rpx + env(safe-area-inset-bottom));
+}
+
+.tab-bar-elder .tab-pill {
+  padding: 10rpx 14rpx;
+  min-width: 118rpx;
+}
+
+.tab-bar-elder .tab-icon {
+  font-size: 48rpx;
+}
+
+.tab-bar-elder .tab-text {
+  font-size: 32rpx;
+  margin-top: 6rpx;
+  font-weight: 700;
+}

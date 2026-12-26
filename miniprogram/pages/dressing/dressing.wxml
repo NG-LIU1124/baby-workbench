@@ -1,0 +1,104 @@
+<nav-bar title="今日穿衣" showBack="{{true}}" />
+<view class="page-container {{elderMode ? 'elder-mode' : ''}}">
+  <view class="card weather-hero-card">
+    <view class="weather-top-row">
+      <picker mode="selector" range="{{cityNames}}" value="{{cityIndex}}" bindchange="onWeatherCityChange">
+        <view class="weather-city-btn">📍 {{weather.city || cityNames[cityIndex] || '上海'}} ▾</view>
+      </picker>
+      <view class="weather-actions">
+        <text class="weather-action-link" bindtap="onLocateWeather">🎯 自动定位</text>
+        <text class="weather-action-link" bindtap="onRefreshWeather">{{weatherLoading ? '刷新中...' : '🔄 刷新'}}</text>
+        <text class="weather-action-link" bindtap="openWeatherModal">✏️ 手动调温</text>
+      </view>
+    </view>
+    <view wx:if="{{weather}}" class="weather-main">
+      <view class="weather-temp-wrap">
+        <text class="weather-temp">{{weather.weatherIcon}} {{weather.currentTemp}}℃</text>
+        <text class="weather-range">{{weather.weatherLabel}} · {{weather.minTemp}}~{{weather.maxTemp}}℃</text>
+      </view>
+    </view>
+    <view wx:if="{{weather}}" class="weather-metrics">
+      <text>体感 {{weather.apparentTemp}}℃</text>
+      <text>· 湿度 {{weather.humidity}}%</text>
+      <text>· 降水概率 {{weather.precipProb}}%</text>
+      <text>· 风速 {{weather.windSpeed}}km/h</text>
+    </view>
+    <view wx:if="{{weather}}" class="weather-source">
+      {{weather.date}} · {{weather.sourceText}} · 更新于 {{weather.updatedAtText}}
+    </view>
+  </view>
+
+  <view wx:if="{{dressingAdvice}}" class="card">
+    <view class="card-title-row" style="flex-wrap: wrap; gap: 10rpx;">
+      <text class="card-title">👕 宝宝穿衣方案</text>
+      <text class="pill" style="color: {{dressingAdvice.levelColor}}; background: {{dressingAdvice.levelBg}};">{{dressingAdvice.levelTag}}</text>
+    </view>
+    <view class="dress-row">
+      <text class="dress-label">🧥 上装 / 内搭</text>
+      <text class="dress-val">{{dressingAdvice.top}}</text>
+    </view>
+    <view class="dress-row">
+      <text class="dress-label">👖 下装</text>
+      <text class="dress-val">{{dressingAdvice.bottom}}</text>
+    </view>
+    <view class="dress-row">
+      <text class="dress-label">🧢 外出外套与配件</text>
+      <text class="dress-val">{{dressingAdvice.outerAndGear}}</text>
+    </view>
+    <view class="dress-row">
+      <text class="dress-label">🛌 室内 / 午睡建议</text>
+      <text class="dress-val">{{dressingAdvice.indoorSleep}}</text>
+    </view>
+  </view>
+
+  <view wx:if="{{dressingAdvice && dressingAdvice.alerts.length > 0}}" class="card">
+    <view class="card-title-row">
+      <text class="card-title">⚠️ 今日天气特别提醒</text>
+    </view>
+    <view wx:for="{{dressingAdvice.alerts}}" wx:key="title" class="dress-alert-item">
+      <view class="dress-alert-title">{{item.icon}} {{item.title}}</view>
+      <view class="dress-alert-desc">{{item.text}}</view>
+    </view>
+  </view>
+
+  <view wx:if="{{dressingAdvice}}" class="card">
+    <view class="card-title-row" style="margin-bottom: 12rpx;">
+      <text class="card-title">💡 判断宝宝冷暖口诀</text>
+    </view>
+    <view class="dress-tip-box">
+      <view style="margin-bottom: 8rpx;">{{dressingAdvice.ageHint}}</view>
+      <view>{{dressingAdvice.checkRule}}</view>
+    </view>
+  </view>
+</view>
+
+<view wx:if="{{showModal === 'weather'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">🌡️ 手动校准当日天气</text>
+      <text class="modal-close" bindtap="closeModal">关闭</text>
+    </view>
+    <view class="form-item">
+      <text class="form-label">天气状况</text>
+      <view class="chip-group">
+        <view wx:for="{{weatherConditions}}" wx:key="*this" class="chip {{weatherForm.conditionLabel === item ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="onWeatherConditionSelect">{{item}}</view>
+      </view>
+    </view>
+    <view class="form-row-2">
+      <view class="form-item half">
+        <text class="form-label">今日最低温（℃）</text>
+        <input class="form-input" type="text" placeholder="如 -5 或 12" value="{{weatherForm.minTemp}}" data-field="minTemp" bindinput="onWeatherInput" />
+      </view>
+      <view class="form-item half">
+        <text class="form-label">今日最高温（℃）</text>
+        <input class="form-input" type="text" placeholder="如 5 或 20" value="{{weatherForm.maxTemp}}" data-field="maxTemp" bindinput="onWeatherInput" />
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">当前气温（℃）</text>
+      <input class="form-input" type="text" placeholder="如 0 或 16" value="{{weatherForm.currentTemp}}" data-field="currentTemp" bindinput="onWeatherInput" />
+    </view>
+    <button class="btn-primary" bindtap="submitManualWeather" style="margin-bottom: 16rpx;">应用并更新穿衣建议</button>
+    <button class="btn-secondary" bindtap="resetAutoWeather">恢复自动获取实时天气</button>
+  </view>
+</view>

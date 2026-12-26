@@ -1,0 +1,759 @@
+<nav-bar title="早教与启蒙" />
+<view class="page-container {{elderMode ? 'elder-mode' : ''}}">
+  <!-- 顶部3分段切换 -->
+  <view class="top-tabs">
+    <view class="top-tab {{activeTab === 'early_ed' ? 'top-tab-active' : ''}}" data-tab="early_ed" bindtap="switchTab">🧩 早教</view>
+    <view class="top-tab {{activeTab === 'reading' ? 'top-tab-active' : ''}}" data-tab="reading" bindtap="switchTab">📚 绘本</view>
+    <view class="top-tab {{activeTab === 'english' ? 'top-tab-active' : ''}}" data-tab="english" bindtap="switchTab">🔤 英语</view>
+  </view>
+
+  <!-- 后台播放中全局小条 -->
+  <view wx:if="{{bgPlayback && bgPlayback.isPlaying}}" class="bg-audio-strip" bindtap="onOpenBgAudioPlayer">
+    <view class="bg-audio-info">
+      <text class="bg-audio-title">🎵 正在磨耳朵：{{bgPlayback.songTitle || '英文儿歌'}}</text>
+      <text class="bg-audio-sub">今日已累计 {{bgPlayback.todayText}} · 点此回播放器</text>
+    </view>
+    <text class="bg-audio-stop" catchtap="onStopBgAudio">停止</text>
+  </view>
+
+  <!-- 顶部进展总览 + 7/15日阶段复盘（单条精简排版，不重复） -->
+  <view class="summary-bar" bindtap="openReviewModal">
+    <view class="summary-bar-top">
+      <view class="summary-bar-head">
+        <text class="summary-bar-title">本周启蒙概览</text>
+        <text wx:if="{{periodReview.reviewDue}}" class="summary-due-tag">满{{reviewDays}}天可复盘</text>
+      </view>
+      <view class="review-entry-btn {{periodReview.reviewDue ? 'review-entry-due' : ''}}">
+        <text>{{reviewDays}}日复盘 ›</text>
+      </view>
+    </view>
+    <text class="summary-bar-metrics">{{weekOverviewText}}</text>
+  </view>
+
+  <!-- ==================== 1. 早教板块 ==================== -->
+  <block wx:if="{{activeTab === 'early_ed'}}">
+    <!-- 极轻引导条（放最上面，玩法/步骤/换一组统一在随身知识库查看） -->
+    <view class="guide-link-bar" data-tab="early_ed" bindtap="openLearnKnowledge">
+      <text wx:if="{{earlyStats.missingDomains.length > 0}}" class="guide-link-text">✨ 本周 {{earlyStats.missingDomainsText}} 还没练</text>
+      <text wx:else class="guide-link-text">🌟 本周五大能区已覆盖 · 已掌握 {{stageAchievedCount}}/5</text>
+      <text class="guide-link-action">去今日陪玩 ›</text>
+    </view>
+
+    <!-- 卡1：本周早教看板 + 五大能区 + 7/30天趋势 -->
+    <view class="card">
+      <view class="learn-card-head">
+        <view class="card-title-row learn-head-top">
+          <text class="card-title">🧩 早教进度与趋势</text>
+          <view class="add-mini-btn" data-type="early_ed" bindtap="openModal">+ 记早教</view>
+        </view>
+        <view class="card-subtitle learn-head-sub">{{babyAgeText}} · 今日 {{earlyStats.todayMin}} 分钟 · 连续 {{earlyStats.streakDays}} 天</view>
+      </view>
+
+      <view class="domain-grid">
+        <view
+          wx:for="{{earlyStats.domainCounts}}"
+          wx:key="name"
+          class="domain-box {{item.isMissing ? 'domain-box-missing' : ''}} {{item.isSelected ? 'domain-box-selected' : ''}}"
+          data-domain="{{item.name}}"
+          bindtap="selectDomainFilter"
+        >
+          <text class="domain-num">{{item.count}}</text>
+          <text class="domain-lbl">{{item.name}}</text>
+          <text wx:if="{{item.isMissing}}" class="domain-dot-tip">待补</text>
+        </view>
+      </view>
+
+      <view class="balance-tip {{earlyStats.missingDomains.length === 0 ? 'balance-tip-good' : ''}}">
+        <text wx:if="{{earlyStats.missingDomains.length > 0}}">💡 本周 {{earlyStats.missingDomainsText}} 还没练，点能区可筛明细</text>
+        <text wx:else>🌟 本周五大能区已全部覆盖，发展很均衡！</text>
+      </view>
+
+      <view class="trend7-box">
+        <view class="trend7-head trend7-head-split">
+          <text class="trend7-title">近{{trendDays}}天每日早教时长</text>
+          <view class="range-toggle">
+            <text class="range-opt {{trendDays === 7 ? 'range-opt-active' : ''}}" data-days="7" bindtap="setTrendDays">7天</text>
+            <text class="range-opt {{trendDays === 30 ? 'range-opt-active' : ''}}" data-days="30" bindtap="setTrendDays">30天</text>
+          </view>
+        </view>
+        <view class="trend7-hint">点击柱子筛明细</view>
+        <view wx:if="{{trendDays === 7}}" class="trend7-grid">
+          <view
+            wx:for="{{earlyTrend.bars}}"
+            wx:key="dateKey"
+            class="trend7-col {{item.isSelected ? 'trend7-col-selected' : ''}}"
+            data-tab="early_ed"
+            data-date="{{item.dateKey}}"
+            bindtap="toggleTrendDate"
+          >
+            <text class="trend7-val">{{item.valText}}</text>
+            <view class="trend7-bar-wrap">
+              <view class="trend7-bar trend7-bar-early" style="height: {{item.pct}}%;"></view>
+            </view>
+            <text class="trend7-day {{item.isToday ? 'trend7-day-today' : ''}}">{{item.dayLabel}}</text>
+          </view>
+        </view>
+        <scroll-view wx:else scroll-x="true" scroll-left="{{trendScrollLeft}}" class="trend30-scroll">
+          <view class="trend30-row">
+            <view
+              wx:for="{{earlyTrend.bars}}"
+              wx:key="dateKey"
+              class="trend30-col {{item.isSelected ? 'trend7-col-selected' : ''}}"
+              data-tab="early_ed"
+              data-date="{{item.dateKey}}"
+              bindtap="toggleTrendDate"
+            >
+              <text class="trend30-val">{{item.valText}}</text>
+              <view class="trend30-bar-wrap">
+                <view class="trend7-bar trend7-bar-early" style="height: {{item.pct}}%;"></view>
+              </view>
+              <text class="trend30-day {{item.isToday ? 'trend7-day-today' : ''}}">{{item.dayLabel}}</text>
+            </view>
+          </view>
+        </scroll-view>
+      </view>
+    </view>
+
+    <!-- 卡3：早教互动明细 -->
+    <view class="card">
+      <view class="card-title-row">
+        <view class="detail-head-left">
+          <text class="card-title">早教互动明细</text>
+          <text wx:if="{{selectedDates.early_ed}}" class="filter-clear-pill" data-tab="early_ed" bindtap="clearTrendDate">{{selectedDates.early_ed}} ×</text>
+          <text wx:if="{{selectedDomain}}" class="filter-clear-pill" bindtap="clearDomainFilter">{{selectedDomain}} ×</text>
+        </view>
+        <view class="detail-head-right">
+          <text class="card-subtitle">{{selectedDates.early_ed || selectedDomain || showAllEarly ? '共 ' + earlyTotalCount + ' 条' : '今日 ' + earlyTotalCount + ' 条'}}</text>
+          <text wx:if="{{!selectedDates.early_ed && !selectedDomain}}" class="scope-toggle-link" bindtap="toggleShowAllEarly">{{showAllEarly ? '仅看今日' : '查看全部 ›'}}</text>
+        </view>
+      </view>
+
+      <view wx:if="{{earlyGroups.length === 0}}" class="empty-state">{{selectedDates.early_ed || selectedDomain || showAllEarly ? '暂无匹配的早教记录，点上方「去今日陪玩」陪宝宝玩 10 分钟吧 ✨' : '今日暂无早教记录，点上方「去今日陪玩」或切「查看全部」回看历史 ✨'}}</view>
+      <view wx:for="{{earlyGroups}}" wx:key="dateKey" class="date-group">
+        <view class="date-group-head">
+          <text class="date-group-title">{{item.title}}</text>
+          <text class="date-group-count">{{item.count}}条</text>
+        </view>
+        <view wx:for="{{item.items}}" wx:for-item="rec" wx:key="_id" class="record-row">
+          <view class="record-head">
+            <view class="record-title-wrap">
+              <text class="pill pill-warm">{{rec.domain}}</text>
+              <text class="record-dur">{{rec.durationMin}}分钟</text>
+              <text wx:if="{{rec.reaction}}" class="pill pill-green">{{rec.reaction}}</text>
+            </view>
+            <text class="record-time">{{rec.timeText}}</text>
+          </view>
+          <view class="record-body">{{rec.title}}</view>
+          <view wx:if="{{rec.note}}" class="record-note">{{rec.note}}</view>
+          <view class="record-foot">
+            <text class="card-subtitle">{{rec.creatorRole}}记录</text>
+            <view class="record-actions">
+              <text class="edit-link" data-id="{{rec._id}}" bindtap="openEditModal">编辑</text>
+              <text class="delete-link" data-id="{{rec._id}}" bindtap="confirmDelete">删除</text>
+            </view>
+          </view>
+        </view>
+      </view>
+      <view wx:if="{{moreCounts.early_ed > 0}}" class="load-more-btn" data-tab="early_ed" bindtap="loadMore">展开更多（还有 {{moreCounts.early_ed}} 条）</view>
+    </view>
+  </block>
+
+  <!-- ==================== 2. 绘本阅读板块（精简3卡） ==================== -->
+  <block wx:if="{{activeTab === 'reading'}}">
+    <view class="card reading-hero">
+      <view class="learn-card-head">
+        <view class="card-title-row learn-head-top">
+          <text class="card-title">📚 亲子绘本共读</text>
+          <view class="add-mini-btn" data-type="reading" bindtap="openModal">+ 记绘本</view>
+        </view>
+        <view class="card-subtitle learn-head-sub">累计共读 {{readingStats.totalBooks}} 本 · 反复重读最利于语言吸收</view>
+      </view>
+
+      <view class="stat-grid-4">
+        <view class="stat-box">
+          <text class="stat-val">{{readingStats.todayBooks}}本</text>
+          <text class="stat-lbl">今日已读</text>
+        </view>
+        <view class="stat-box">
+          <text class="stat-val">{{readingStats.weekBooks}}本</text>
+          <text class="stat-lbl">本周共读</text>
+        </view>
+        <view class="stat-box">
+          <text class="stat-val">{{readingStats.streakDays}}天</text>
+          <text class="stat-lbl">连续坚持</text>
+        </view>
+        <view class="stat-box">
+          <text class="stat-val">{{readingStats.uniqueBooks}}本</text>
+          <text class="stat-lbl">点亮书目</text>
+        </view>
+      </view>
+
+      <view class="trend7-box">
+        <view class="trend7-head">
+          <text class="trend7-title">近{{trendDays}}天每日绘本本数（点柱子筛当日）</text>
+          <view class="range-toggle">
+            <text class="range-opt {{trendDays === 7 ? 'range-opt-active' : ''}}" data-days="7" bindtap="setTrendDays">7天</text>
+            <text class="range-opt {{trendDays === 30 ? 'range-opt-active' : ''}}" data-days="30" bindtap="setTrendDays">30天</text>
+          </view>
+        </view>
+        <view wx:if="{{trendDays === 7}}" class="trend7-grid">
+          <view
+            wx:for="{{readingTrend.bars}}"
+            wx:key="dateKey"
+            class="trend7-col {{item.isSelected ? 'trend7-col-selected' : ''}}"
+            data-tab="reading"
+            data-date="{{item.dateKey}}"
+            bindtap="toggleTrendDate"
+          >
+            <text class="trend7-val">{{item.valText}}</text>
+            <view class="trend7-bar-wrap">
+              <view class="trend7-bar trend7-bar-reading" style="height: {{item.pct}}%;"></view>
+            </view>
+            <text class="trend7-day {{item.isToday ? 'trend7-day-today' : ''}}">{{item.dayLabel}}</text>
+          </view>
+        </view>
+        <scroll-view wx:else scroll-x="true" scroll-left="{{trendScrollLeft}}" class="trend30-scroll">
+          <view class="trend30-row">
+            <view
+              wx:for="{{readingTrend.bars}}"
+              wx:key="dateKey"
+              class="trend30-col {{item.isSelected ? 'trend7-col-selected' : ''}}"
+              data-tab="reading"
+              data-date="{{item.dateKey}}"
+              bindtap="toggleTrendDate"
+            >
+              <text class="trend30-val">{{item.valText}}</text>
+              <view class="trend30-bar-wrap">
+                <view class="trend7-bar trend7-bar-reading" style="height: {{item.pct}}%;"></view>
+              </view>
+              <text class="trend30-day {{item.isToday ? 'trend7-day-today' : ''}}">{{item.dayLabel}}</text>
+            </view>
+          </view>
+        </scroll-view>
+      </view>
+    </view>
+
+    <!-- 宝宝绘本图鉴 / 高频重读榜 -->
+    <view class="card">
+      <view class="book-atlas-head">
+        <text class="card-title">📖 宝宝绘本图鉴 · 重读榜</text>
+        <text class="book-atlas-count">已收录 {{bookAtlas.length}} 本</text>
+      </view>
+      <view class="card-subtitle book-atlas-sub">点书名可筛选历次记录，看看宝宝最爱反复读哪本</view>
+
+      <view wx:if="{{bookAtlas.length === 0}}" class="empty-state book-atlas-empty">
+        点击「+ 记绘本」或编辑下方速记补上书名，自动点亮宝宝专属绘本图鉴 ✨
+      </view>
+
+      <block wx:else>
+        <view class="chip-group">
+          <view
+            wx:for="{{bookAtlas}}"
+            wx:key="title"
+            class="book-pill {{item.isSelected ? 'book-pill-selected' : ''}}"
+            data-title="{{item.title}}"
+            bindtap="toggleBookFilter"
+          >
+            <text wx:if="{{item.isFav}}" class="book-fav-icon">❤️</text>
+            <text>《{{item.title}}》</text>
+            <text class="book-pill-cnt">×{{item.count}}</text>
+          </view>
+        </view>
+
+        <view wx:if="{{selectedBookTitle}}" class="selected-book-bar">
+          <text class="selected-book-text">已选《{{selectedBookTitle}}》</text>
+          <view class="selected-book-actions">
+            <text class="relog-btn" data-title="{{selectedBookTitle}}" data-count="1" bindtap="quickLogReading">📖 再读 +1</text>
+            <text class="rename-book-btn" bindtap="onRenameBookTitle">✎ 改名</text>
+            <text class="filter-clear-pill" bindtap="clearBookFilter">取消 ×</text>
+          </view>
+        </view>
+      </block>
+    </view>
+
+    <!-- 绘本共读明细 -->
+    <view class="card">
+      <view class="card-title-row">
+        <view class="detail-head-left">
+          <text class="card-title">绘本共读明细</text>
+          <text wx:if="{{selectedDates.reading}}" class="filter-clear-pill" data-tab="reading" bindtap="clearTrendDate">{{selectedDates.reading}} ×</text>
+          <text wx:if="{{selectedBookTitle}}" class="filter-clear-pill" bindtap="clearBookFilter">《{{selectedBookTitle}}》 ×</text>
+        </view>
+        <text class="card-subtitle">共 {{readingTotalCount}} 条</text>
+      </view>
+
+      <view wx:if="{{readingGroups.length === 0}}" class="empty-state">暂无匹配的绘本记录，和宝宝一起翻开一本绘本吧 📚</view>
+      <view wx:for="{{readingGroups}}" wx:key="dateKey" class="date-group">
+        <view class="date-group-head">
+          <text class="date-group-title">{{item.title}}</text>
+          <text class="date-group-count">{{item.count}}条</text>
+        </view>
+        <view wx:for="{{item.items}}" wx:for-item="rec" wx:key="_id" class="record-row">
+          <view class="record-head">
+            <view class="record-title-wrap">
+              <text class="pill pill-green">共读 {{rec.count}} 本</text>
+              <text wx:if="{{rec.isUnnamed}}" class="unnamed-hint">点编辑可补书名</text>
+            </view>
+            <text class="record-time">{{rec.timeText}}</text>
+          </view>
+          <view class="record-body">{{rec.isUnnamed ? rec.bookTitle : '《' + rec.bookTitle + '》'}}</view>
+          <view wx:if="{{rec.note}}" class="record-note">{{rec.note}}</view>
+          <view class="record-foot">
+            <text class="card-subtitle">{{rec.creatorRole}}记录</text>
+            <view class="record-actions">
+              <text class="edit-link" data-id="{{rec._id}}" bindtap="openEditModal">编辑</text>
+              <text class="delete-link" data-id="{{rec._id}}" bindtap="confirmDelete">删除</text>
+            </view>
+          </view>
+        </view>
+      </view>
+      <view wx:if="{{moreCounts.reading > 0}}" class="load-more-btn" data-tab="reading" bindtap="loadMore">展开更多（还有 {{moreCounts.reading}} 条）</view>
+    </view>
+  </block>
+
+  <!-- ==================== 3. 英语启蒙板块（精简3卡 + 顶部极轻引导） ==================== -->
+  <block wx:if="{{activeTab === 'english'}}">
+    <!-- 极轻引导条（放最上面，儿歌歌单播放/每日口语互动统一在随身知识库查看） -->
+    <view class="guide-link-bar" data-tab="english" bindtap="openLearnKnowledge">
+      <text class="guide-link-text">🎵 今日英文儿歌与口语已按月龄排好</text>
+      <text class="guide-link-action">去今日英语 ›</text>
+    </view>
+
+    <!-- 卡1：今日磨耳朵进度 & 趋势（对齐绘本4格统一排版） -->
+    <view class="card eng-hero">
+      <view class="learn-card-head">
+        <view class="card-title-row learn-head-top">
+          <text class="card-title">🔤 英语磨耳朵与输入</text>
+          <view class="add-mini-btn" data-type="english" bindtap="openModal">+ 记英语</view>
+        </view>
+        <view class="card-subtitle learn-head-sub">今日已完成 {{englishStats.progressPct}}% · 本周共 {{englishStats.weekCount}} 次</view>
+      </view>
+
+      <view class="stat-grid-4">
+        <view class="stat-box">
+          <text class="stat-val stat-val-eng">{{englishStats.todayMin}}分</text>
+          <text class="stat-lbl">今日已听</text>
+        </view>
+        <view class="stat-box">
+          <text class="stat-val stat-val-eng">{{englishStats.weekMin}}分</text>
+          <text class="stat-lbl">本周累计</text>
+        </view>
+        <view class="stat-box">
+          <text class="stat-val stat-val-eng">{{englishStats.streakDays}}天</text>
+          <text class="stat-lbl">连续坚持</text>
+        </view>
+        <view class="stat-box stat-box-clickable" bindtap="cycleEnglishGoal">
+          <text class="stat-val stat-val-eng">{{englishStats.goalMin}}分</text>
+          <text class="stat-lbl">每日目标 ✎</text>
+        </view>
+      </view>
+
+      <view class="progress-track" style="margin-top: 16rpx;">
+        <view class="progress-fill" style="width: {{englishStats.progressPct}}%;"></view>
+      </view>
+
+      <view class="trend7-box">
+        <view class="trend7-head">
+          <text class="trend7-title">近{{trendDays}}天每日英语时长（虚线 {{englishStats.goalMin}}分）</text>
+          <view class="range-toggle">
+            <text class="range-opt {{trendDays === 7 ? 'range-opt-active' : ''}}" data-days="7" bindtap="setTrendDays">7天</text>
+            <text class="range-opt {{trendDays === 30 ? 'range-opt-active' : ''}}" data-days="30" bindtap="setTrendDays">30天</text>
+          </view>
+        </view>
+        <view wx:if="{{trendDays === 7}}" class="trend-chart-stage">
+          <view wx:if="{{englishTrend.goalPct > 0}}" class="trend-goal-line" style="bottom: {{englishTrend.goalPct}}%;">
+            <text class="trend-goal-tag">{{englishTrend.goalLabel}}</text>
+          </view>
+          <view class="trend7-grid">
+            <view
+              wx:for="{{englishTrend.bars}}"
+              wx:key="dateKey"
+              class="trend7-col {{item.isSelected ? 'trend7-col-selected' : ''}}"
+              data-tab="english"
+              data-date="{{item.dateKey}}"
+              bindtap="toggleTrendDate"
+            >
+              <text class="trend7-val">{{item.valText}}</text>
+              <view class="trend7-bar-wrap">
+                <view class="trend7-bar trend7-bar-eng {{item.reachedGoal ? 'trend7-bar-goal' : ''}}" style="height: {{item.pct}}%;"></view>
+              </view>
+              <text class="trend7-day {{item.isToday ? 'trend7-day-today' : ''}}">{{item.dayLabel}}</text>
+            </view>
+          </view>
+        </view>
+        <view wx:else class="trend-chart-stage">
+          <view wx:if="{{englishTrend.goalPct > 0}}" class="trend-goal-line" style="bottom: {{englishTrend.goalPct}}%;">
+            <text class="trend-goal-tag">{{englishTrend.goalLabel}}</text>
+          </view>
+          <scroll-view scroll-x="true" scroll-left="{{trendScrollLeft}}" class="trend30-scroll">
+            <view class="trend30-row">
+              <view
+                wx:for="{{englishTrend.bars}}"
+                wx:key="dateKey"
+                class="trend30-col {{item.isSelected ? 'trend7-col-selected' : ''}}"
+                data-tab="english"
+                data-date="{{item.dateKey}}"
+                bindtap="toggleTrendDate"
+              >
+                <text class="trend30-val">{{item.valText}}</text>
+                <view class="trend30-bar-wrap">
+                  <view class="trend7-bar trend7-bar-eng {{item.reachedGoal ? 'trend7-bar-goal' : ''}}" style="height: {{item.pct}}%;"></view>
+                </view>
+                <text class="trend30-day {{item.isToday ? 'trend7-day-today' : ''}}">{{item.dayLabel}}</text>
+              </view>
+            </view>
+          </scroll-view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 卡2：常驻宝宝英语开口小词本 -->
+    <view class="card">
+      <view class="learn-card-head">
+        <view class="card-title-row learn-head-top">
+          <text class="card-title">🗣️ 宝宝英语开口小词本</text>
+          <view class="word-head-actions">
+            <view wx:if="{{spokenWordEntries.length > 0}}" class="word-manage-btn" bindtap="toggleWordEditMode">{{wordEditMode ? '完成' : '管理'}}</view>
+            <view class="word-add-btn" data-type="word" bindtap="openModal">+ 记新词</view>
+          </view>
+        </view>
+        <view class="card-subtitle learn-head-sub">已累计 {{spokenWordEntries.length}} 个词 · 点词回看 · 长按或管理可删</view>
+      </view>
+      <view wx:if="{{spokenWordEntries.length === 0}}" class="empty-state" style="padding: 20rpx 0;">
+        宝宝突然蹦出 apple、bus、star 等单词时，点右上角「+ 记新词」3 秒留存成长瞬间 ✨
+      </view>
+      <view wx:else class="chip-group">
+        <view
+          wx:for="{{spokenWordEntries}}"
+          wx:key="key"
+          class="word-pill {{item.isSelected ? 'word-pill-selected' : ''}}"
+          data-key="{{item.key}}"
+          data-word="{{item.word}}"
+          bindtap="toggleWordFilter"
+          bindlongpress="onDeleteSpokenWord"
+        >
+          <text class="word-pill-text">{{item.word}}</text>
+          <text wx:if="{{item.firstDate}}" class="word-pill-date">{{item.firstDate}}</text>
+          <text
+            wx:if="{{wordEditMode}}"
+            class="word-pill-del"
+            data-key="{{item.key}}"
+            data-word="{{item.word}}"
+            catchtap="onDeleteSpokenWord"
+          >×</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 卡4：英语启蒙明细 -->
+    <view class="card">
+      <view class="card-title-row">
+        <view class="detail-head-left">
+          <text class="card-title">英语启蒙明细</text>
+          <text wx:if="{{selectedDates.english}}" class="filter-clear-pill" data-tab="english" bindtap="clearTrendDate">{{selectedDates.english}} ×</text>
+          <text wx:if="{{selectedWordLabel}}" class="filter-clear-pill" bindtap="clearWordFilter">词：{{selectedWordLabel}} ×</text>
+        </view>
+        <view class="detail-head-right">
+          <text class="card-subtitle">{{selectedDates.english || selectedWordLabel || showAllEnglish ? '共 ' + englishTotalCount + ' 条' : '今日 ' + englishTotalCount + ' 条'}}</text>
+          <text wx:if="{{!selectedDates.english && !selectedWordLabel}}" class="scope-toggle-link" bindtap="toggleShowAllEnglish">{{showAllEnglish ? '仅看今日' : '查看全部 ›'}}</text>
+        </view>
+      </view>
+
+      <view wx:if="{{englishGroups.length === 0}}" class="empty-state">{{selectedDates.english || selectedWordLabel || showAllEnglish ? '暂无匹配的英语启蒙记录，放一首英文儿歌磨磨耳朵吧 🎵' : '今日暂无英语启蒙记录，放一首英文儿歌或点「查看全部」回看历史 🎵'}}</view>
+      <view wx:for="{{englishGroups}}" wx:key="dateKey" class="date-group">
+        <view class="date-group-head">
+          <text class="date-group-title">{{item.title}}</text>
+          <text class="date-group-count">{{item.count}}条</text>
+        </view>
+        <view wx:for="{{item.items}}" wx:for-item="rec" wx:key="_id" class="record-row">
+          <view class="record-head">
+            <view class="record-title-wrap">
+              <text class="pill pill-blue">{{rec.mode}}</text>
+              <text wx:if="{{rec.durationMin > 0}}" class="record-dur">{{rec.durationMin}}分钟</text>
+            </view>
+            <text class="record-time">{{rec.timeText}}</text>
+          </view>
+          <view class="record-body">{{rec.resource}}</view>
+          <view wx:if="{{rec.spokenWords}}" class="spoken-box">🗣️ 宝宝开口：{{rec.spokenWords}}</view>
+          <view wx:if="{{rec.note}}" class="record-note">{{rec.note}}</view>
+          <view class="record-foot">
+            <text class="card-subtitle">{{rec.creatorRole}}记录</text>
+            <view class="record-actions">
+              <text class="edit-link" data-id="{{rec._id}}" bindtap="openEditModal">编辑</text>
+              <text class="delete-link" data-id="{{rec._id}}" bindtap="confirmDelete">删除</text>
+            </view>
+          </view>
+        </view>
+      </view>
+      <view wx:if="{{moreCounts.english > 0}}" class="load-more-btn" data-tab="english" bindtap="loadMore">展开更多（还有 {{moreCounts.english}} 条）</view>
+    </view>
+  </block>
+</view>
+
+<!-- ==================== 弹窗 0：7日 / 15日阶段习得复盘与进展总结 ==================== -->
+<view wx:if="{{showModal === 'review'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal" catchtouchmove="noop">
+  <view class="modal-sheet review-sheet" catchtap="noop">
+    <view class="modal-header">
+      <view>
+        <text class="modal-title">📊 阶段习得复盘与进展</text>
+        <view class="card-subtitle" style="margin-top: 4rpx;">上次复盘：{{periodReview.lastReviewDateText}}</view>
+      </view>
+      <text class="modal-close" bindtap="closeModal">关闭</text>
+    </view>
+
+    <view class="review-cycle-row">
+      <view class="range-toggle">
+        <text class="range-opt {{reviewDays === 7 ? 'range-opt-active' : ''}}" data-days="7" bindtap="setReviewDays">近 7 日复盘</text>
+        <text class="range-opt {{reviewDays === 15 ? 'range-opt-active' : ''}}" data-days="15" bindtap="setReviewDays">近 15 日复盘</text>
+      </view>
+      <text class="card-subtitle">已掌握项自动降频至 7→15→30 天</text>
+    </view>
+
+    <view class="stat-grid-4" style="margin-bottom: 20rpx;">
+      <view class="stat-box review-stat-box">
+        <text class="stat-val">{{periodReview.stats.activeDays}}天</text>
+        <text class="stat-lbl">活跃天数</text>
+      </view>
+      <view class="stat-box review-stat-box">
+        <text class="stat-val">{{periodReview.stats.earlyCount}}次</text>
+        <text class="stat-lbl">早教互动</text>
+      </view>
+      <view class="stat-box review-stat-box">
+        <text class="stat-val">{{periodReview.stats.readingBooks}}本</text>
+        <text class="stat-lbl">共读绘本</text>
+      </view>
+      <view class="stat-box review-stat-box">
+        <text class="stat-val">{{periodReview.stats.englishMin}}分</text>
+        <text class="stat-lbl">英语输入</text>
+      </view>
+    </view>
+
+    <view class="review-section review-sec-mastered">
+      <view class="review-sec-title">🎉 已学会 · 完全掌握（{{periodReview.totalMasteredCount}} 项 · 已自动降频）</view>
+      <view wx:if="{{periodReview.totalMasteredCount === 0 && periodReview.newWordsInPeriod.length === 0}}" class="review-empty">
+        暂无标记掌握的项目；当宝宝熟练做到某项能力、听熟某首儿歌或听懂口语时，点「标掌握」即可收录这里 ✨
+      </view>
+      <block wx:else>
+        <view wx:if="{{periodReview.masteredEarly.length > 0}}" class="review-group-line">
+          <text class="review-group-lbl">🧩 早教能力（{{periodReview.masteredEarly.length}}/5 · 点击可取消掌握）：</text>
+          <view class="chip-group" style="margin-top: 8rpx;">
+            <text wx:for="{{periodReview.masteredEarly}}" wx:key="id" class="pill pill-green" data-kind="early_ed" data-id="{{item.id}}" bindtap="toggleItemMastered">{{item.domain}} · {{item.activityTitle}} ×</text>
+          </view>
+        </view>
+        <view wx:if="{{periodReview.masteredSss.length > 0}}" class="review-group-line">
+          <text class="review-group-lbl">🎵 已听熟儿歌（{{periodReview.masteredSss.length}}首 · 点击可取消）：</text>
+          <view class="chip-group" style="margin-top: 8rpx;">
+            <text wx:for="{{periodReview.masteredSss}}" wx:key="id" class="pill pill-blue" data-kind="sss" data-id="{{item.id}}" bindtap="toggleItemMastered">{{item.title}} ×</text>
+          </view>
+        </view>
+        <view wx:if="{{periodReview.masteredPhrases.length > 0}}" class="review-group-line">
+          <text class="review-group-lbl">💬 已听懂口语（{{periodReview.masteredPhrases.length}}句 · 点击可取消）：</text>
+          <view class="chip-group" style="margin-top: 8rpx;">
+            <text wx:for="{{periodReview.masteredPhrases}}" wx:key="id" class="pill pill-warm" data-kind="phrase" data-id="{{item.id}}" bindtap="toggleItemMastered">{{item.en}} ×</text>
+          </view>
+        </view>
+        <view wx:if="{{periodReview.newWordsInPeriod.length > 0}}" class="review-group-line">
+          <text class="review-group-lbl">🗣️ 本期新开口词（{{periodReview.newWordsInPeriod.length}}个）：</text>
+          <view class="chip-group" style="margin-top: 8rpx;">
+            <text wx:for="{{periodReview.newWordsInPeriod}}" wx:key="key" class="pill pill-green">{{item.word}}</text>
+          </view>
+        </view>
+      </block>
+    </view>
+
+    <view class="review-section review-sec-reinforce">
+      <view class="review-sec-title">🔁 正在强化中（{{periodReview.reinforcingList.length}} 项 · 保持高频复现）</view>
+      <view wx:if="{{periodReview.reinforcingList.length === 0}}" class="review-empty">暂无进行中的强化项，每天完成「今日微课」即可积累习得进度</view>
+      <view wx:for="{{periodReview.reinforcingList}}" wx:key="id" class="review-list-row">
+        <view class="review-list-info">
+          <view class="review-list-title">[{{item.tag}}] {{item.title}}</view>
+          <view class="review-list-sub">近30天已练 {{item.count30d}} 次{{item.readyToMaster ? ' · 已达标可验收' : ' · 建议继续巩固'}}</view>
+        </view>
+        <view class="review-accept-btn" data-kind="{{item.kind}}" data-id="{{item.id}}" bindtap="toggleItemMastered">标已掌握 ✓</view>
+      </view>
+    </view>
+
+    <view class="review-section review-sec-needs">
+      <view class="review-sec-title">🎯 待加强提醒（{{periodReview.needsList.length}} 项 · 下周期优先排课）</view>
+      <view wx:if="{{periodReview.needsList.length === 0}}" class="review-empty">🌟 太棒了！本月龄核心项均已覆盖练习</view>
+      <view wx:for="{{periodReview.needsList}}" wx:key="id" class="review-list-row">
+        <view class="review-list-info">
+          <view class="review-list-title">[{{item.tag}}] {{item.title}}</view>
+          <view class="review-list-sub">{{item.sub}}</view>
+        </view>
+      </view>
+    </view>
+
+    <view class="review-footer-btns">
+      <view class="review-copy-btn" bindtap="copyWeekSummary">📋 复制复盘报告</view>
+      <view class="review-done-btn" bindtap="confirmPeriodReview">✓ 完成本次复盘</view>
+    </view>
+  </view>
+</view>
+
+<!-- ==================== 弹窗 1：记/改早教 ==================== -->
+<view wx:if="{{showModal === 'early_ed'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal" catchtouchmove="noop">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">{{editingId ? '✏️ 编辑早教记录' : '🧩 记录早教互动'}}</text>
+      <text class="modal-close" bindtap="closeModal">关闭</text>
+    </view>
+    <view class="form-item">
+      <text class="form-label">培养维度</text>
+      <view class="chip-group">
+        <view wx:for="{{earlyEdDomains}}" wx:key="*this" class="chip {{earlyForm.domain === item ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="onEarlyDomain">{{item}}</view>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">玩了什么 / 学习内容 *</text>
+      <input class="form-input" placeholder="例如：积木颜色配对 / 读绘本认识动物" value="{{earlyForm.title}}" data-field="title" bindinput="onEarlyInput" />
+    </view>
+    <view class="form-item">
+      <text class="form-label">时长（分钟）</text>
+      <view class="chip-group" style="margin-bottom: 12rpx;">
+        <view class="chip {{earlyForm.durationMin === '10' ? 'chip-active' : ''}}" data-val="10" bindtap="onEarlyDuration">10分钟</view>
+        <view class="chip {{earlyForm.durationMin === '15' ? 'chip-active' : ''}}" data-val="15" bindtap="onEarlyDuration">15分钟</view>
+        <view class="chip {{earlyForm.durationMin === '20' ? 'chip-active' : ''}}" data-val="20" bindtap="onEarlyDuration">20分钟</view>
+        <view class="chip {{earlyForm.durationMin === '30' ? 'chip-active' : ''}}" data-val="30" bindtap="onEarlyDuration">30分钟</view>
+      </view>
+      <input class="form-input" type="number" value="{{earlyForm.durationMin}}" data-field="durationMin" bindinput="onEarlyInput" />
+    </view>
+    <view class="form-item">
+      <text class="form-label">宝宝兴趣反馈</text>
+      <view class="chip-group">
+        <view wx:for="{{earlyEdReactions}}" wx:key="*this" class="chip {{earlyForm.reaction === item ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="onEarlyReaction">{{item}}</view>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">记录日期与时间（支持补记历史）</text>
+      <view style="display: flex; gap: 14rpx;">
+        <picker mode="date" value="{{earlyForm.date}}" data-field="date" bindchange="onEarlyInput" style="flex: 1;">
+          <view class="picker-box">{{earlyForm.date || '选择日期'}}</view>
+        </picker>
+        <picker mode="time" value="{{earlyForm.time}}" data-field="time" bindchange="onEarlyInput" style="flex: 1;">
+          <view class="picker-box">{{earlyForm.time || '选择时间'}}</view>
+        </picker>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">小进步 / 备注（选填）</text>
+      <input class="form-input" placeholder="例如：能自己叠4个积木了" value="{{earlyForm.note}}" data-field="note" bindinput="onEarlyInput" />
+    </view>
+    <button class="btn-primary" bindtap="submitEarlyEd">{{editingId ? '保存修改' : '保存早教记录'}}</button>
+  </view>
+</view>
+
+<!-- ==================== 弹窗 2：记/改绘本 ==================== -->
+<view wx:if="{{showModal === 'reading'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal" catchtouchmove="noop">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">{{editingId ? '✏️ 编辑绘本记录' : '📚 记录亲子绘本'}}</text>
+      <text class="modal-close" bindtap="closeModal">关闭</text>
+    </view>
+    <view class="form-item">
+      <text class="form-label">绘本书名（填书名自动收进绘本图鉴）</text>
+      <input class="form-input" placeholder="例如：小熊宝宝 / 好饿的毛毛虫 / 棕熊" value="{{readingForm.bookTitle}}" data-field="bookTitle" bindinput="onReadingInput" />
+      <view wx:if="{{recentBookSuggestions.length > 0}}" class="recent-books-wrap">
+        <text class="recent-books-label">最近读过：</text>
+        <view class="chip-group">
+          <view wx:for="{{recentBookSuggestions}}" wx:key="*this" class="chip" data-title="{{item}}" bindtap="onPickRecentBook">{{item}}</view>
+        </view>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">本次共读本数</text>
+      <view class="chip-group" style="margin-bottom: 12rpx;">
+        <view class="chip {{readingForm.count === '1' ? 'chip-active' : ''}}" data-val="1" bindtap="onReadingCount">1本</view>
+        <view class="chip {{readingForm.count === '2' ? 'chip-active' : ''}}" data-val="2" bindtap="onReadingCount">2本</view>
+        <view class="chip {{readingForm.count === '3' ? 'chip-active' : ''}}" data-val="3" bindtap="onReadingCount">3本</view>
+        <view class="chip {{readingForm.count === '5' ? 'chip-active' : ''}}" data-val="5" bindtap="onReadingCount">5本</view>
+      </view>
+      <input class="form-input" type="number" value="{{readingForm.count}}" data-field="count" bindinput="onReadingInput" />
+    </view>
+    <view class="form-item">
+      <text class="form-label">记录日期与时间（支持补记历史）</text>
+      <view style="display: flex; gap: 14rpx;">
+        <picker mode="date" value="{{readingForm.date}}" data-field="date" bindchange="onReadingInput" style="flex: 1;">
+          <view class="picker-box">{{readingForm.date || '选择日期'}}</view>
+        </picker>
+        <picker mode="time" value="{{readingForm.time}}" data-field="time" bindchange="onReadingInput" style="flex: 1;">
+          <view class="picker-box">{{readingForm.time || '选择时间'}}</view>
+        </picker>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">共读反应 / 备注（选填）</text>
+      <input class="form-input" placeholder="例如：指着大象哈哈笑，要求重讲了2遍" value="{{readingForm.note}}" data-field="note" bindinput="onReadingInput" />
+    </view>
+    <button class="btn-primary" bindtap="submitReading">{{editingId ? '保存修改' : '保存绘本记录'}}</button>
+  </view>
+</view>
+
+<!-- ==================== 弹窗 3：记/改英语 ==================== -->
+<view wx:if="{{showModal === 'english'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal" catchtouchmove="noop">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">{{editingId ? '✏️ 编辑英语记录' : '🔤 记录英语启蒙'}}</text>
+      <text class="modal-close" bindtap="closeModal">关闭</text>
+    </view>
+    <view class="form-item">
+      <text class="form-label">启蒙方式</text>
+      <view class="chip-group">
+        <view wx:for="{{englishModes}}" wx:key="*this" class="chip {{englishForm.mode === item ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="onEngMode">{{item}}</view>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">听/读了什么内容 *</text>
+      <input class="form-input" placeholder="例如：英文启蒙儿歌 / Brown Bear" value="{{englishForm.resource}}" data-field="resource" bindinput="onEngInput" />
+    </view>
+    <view class="form-item">
+      <text class="form-label">时长（分钟）</text>
+      <view class="chip-group" style="margin-bottom: 12rpx;">
+        <view class="chip {{englishForm.durationMin === '10' ? 'chip-active' : ''}}" data-val="10" bindtap="onEngDuration">10分钟</view>
+        <view class="chip {{englishForm.durationMin === '15' ? 'chip-active' : ''}}" data-val="15" bindtap="onEngDuration">15分钟</view>
+        <view class="chip {{englishForm.durationMin === '20' ? 'chip-active' : ''}}" data-val="20" bindtap="onEngDuration">20分钟</view>
+        <view class="chip {{englishForm.durationMin === '30' ? 'chip-active' : ''}}" data-val="30" bindtap="onEngDuration">30分钟</view>
+      </view>
+      <input class="form-input" type="number" value="{{englishForm.durationMin}}" data-field="durationMin" bindinput="onEngInput" />
+    </view>
+    <view class="form-item">
+      <text class="form-label">宝宝开口跟读/说出的词（选填，逗号隔开）</text>
+      <input class="form-input" placeholder="例如：apple, bus, star" value="{{englishForm.spokenWords}}" data-field="spokenWords" bindinput="onEngInput" />
+    </view>
+    <view class="form-item">
+      <text class="form-label">记录日期与时间（支持补记历史）</text>
+      <view style="display: flex; gap: 14rpx;">
+        <picker mode="date" value="{{englishForm.date}}" data-field="date" bindchange="onEngInput" style="flex: 1;">
+          <view class="picker-box">{{englishForm.date || '选择日期'}}</view>
+        </picker>
+        <picker mode="time" value="{{englishForm.time}}" data-field="time" bindchange="onEngInput" style="flex: 1;">
+          <view class="picker-box">{{englishForm.time || '选择时间'}}</view>
+        </picker>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">备注（选填）</text>
+      <input class="form-input" placeholder="例如：睡前边指图边跟读" value="{{englishForm.note}}" data-field="note" bindinput="onEngInput" />
+    </view>
+    <button class="btn-primary" bindtap="submitEnglish">{{editingId ? '保存修改' : '保存英语记录'}}</button>
+  </view>
+</view>
+
+<!-- ==================== 弹窗 4：快捷记开口新词 ==================== -->
+<view wx:if="{{showModal === 'word'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal" catchtouchmove="noop">
+  <view class="modal-sheet" catchtap="noop">
+    <view class="modal-header">
+      <text class="modal-title">🗣️ 记宝宝开口新词</text>
+      <text class="modal-close" bindtap="closeModal">关闭</text>
+    </view>
+    <view class="form-item">
+      <text class="form-label">宝宝说出的英文词/短语 *（多个用逗号隔开）</text>
+      <input class="form-input" placeholder="例如：bus, apple, bye-bye" value="{{wordForm.words}}" data-field="words" bindinput="onWordInput" />
+    </view>
+    <view class="form-item">
+      <text class="form-label">场景小趣事（选填）</text>
+      <input class="form-input" placeholder="例如：路边看到公交车自己喊出来的！" value="{{wordForm.note}}" data-field="note" bindinput="onWordInput" />
+    </view>
+    <button class="btn-primary" bindtap="submitSpokenWord">收进开口小词本 🎉</button>
+  </view>
+</view>

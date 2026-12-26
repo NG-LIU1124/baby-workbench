@@ -1,0 +1,1590 @@
+.top-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8rpx;
+  background: #EFE9DF;
+  border-radius: 26rpx;
+  padding: 8rpx;
+  margin-bottom: 18rpx;
+}
+
+.top-tab {
+  text-align: center;
+  padding: 16rpx 4rpx;
+  font-size: 31rpx;
+  color: #6B6258;
+  border-radius: 18rpx;
+  white-space: nowrap;
+}
+
+.top-tab-active {
+  background: #FFFFFF;
+  color: #E06E38;
+  font-weight: 700;
+  box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.05);
+}
+
+.card-title-row {
+  gap: 16rpx;
+}
+
+.summary-card-head {
+  margin-bottom: 14rpx;
+}
+
+.summary-head-top {
+  margin-bottom: 6rpx !important;
+}
+
+.summary-head-sub {
+  font-size: 27rpx;
+  line-height: 1.5;
+  color: #6B6258;
+}
+
+.kb-link-bar {
+  background: #FFF6EE;
+  border: 2rpx solid #F5DFCA;
+  border-radius: 18rpx;
+  padding: 14rpx 20rpx;
+  margin-bottom: 20rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10rpx;
+}
+
+.kb-link-text {
+  font-size: 26rpx;
+  color: #B45E2B;
+  font-weight: 600;
+}
+
+.kb-link-arrow {
+  font-size: 30rpx;
+  color: #B45E2B;
+}
+
+.filter-bar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 20rpx;
+  gap: 14rpx;
+}
+
+.diet-filter-scroll {
+  width: 100%;
+  white-space: nowrap;
+  margin-bottom: 18rpx;
+}
+
+.diet-filter-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 2rpx 0;
+}
+
+.diet-filter-chip {
+  flex-shrink: 0;
+  background: #FFFFFF;
+  border-color: #EAE2D6;
+}
+
+.add-mini-btn {
+  background: #F28C5A;
+  color: #FFFFFF;
+  font-size: 28rpx;
+  font-weight: 600;
+  line-height: 1.3;
+  padding: 12rpx 24rpx;
+  border-radius: 999rpx;
+  flex-shrink: 0;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12rpx;
+}
+
+.stat-box {
+  background: #FAF7F2;
+  border: 2rpx solid #F2ECE3;
+  border-radius: 18rpx;
+  padding: 16rpx 14rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.stat-box-primary {
+  background: linear-gradient(135deg, #FFF7EE 0%, #FFF0E0 100%);
+  border-color: #F6DAC0;
+}
+
+.stat-val {
+  display: block;
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #E06E38;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.stat-lbl {
+  display: block;
+  font-size: 24rpx;
+  color: #7A7267;
+  margin-top: 4rpx;
+  line-height: 1.3;
+}
+
+.record-row {
+  padding: 22rpx 0;
+  border-bottom: 2rpx solid #F5EFE6;
+}
+
+.record-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.record-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.record-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-wrap: wrap;
+}
+
+.record-appetite {
+  font-size: 29rpx;
+  font-weight: 600;
+  color: #2D261F;
+}
+
+.record-time {
+  font-size: 25rpx;
+  color: #7A7267;
+  flex-shrink: 0;
+}
+
+.record-body {
+  font-size: 32rpx;
+  color: #2D261F;
+  margin-top: 12rpx;
+  line-height: 1.5;
+}
+
+.record-note {
+  font-size: 28rpx;
+  color: #6B6258;
+  margin-top: 8rpx;
+}
+
+.allergy-box {
+  margin-top: 10rpx;
+  padding: 12rpx 16rpx;
+  background: #FDECEC;
+  color: #C94040;
+  border-radius: 12rpx;
+  font-size: 27rpx;
+}
+
+.record-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12rpx;
+}
+
+.delete-link {
+  font-size: 28rpx;
+  color: #9E9589;
+}
+
+.nursing-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.nursing-temp {
+  padding: 10rpx 22rpx;
+  border-radius: 999rpx;
+  font-size: 30rpx;
+  font-weight: 700;
+}
+
+.nursing-advice {
+  font-size: 26rpx;
+  color: #5C5248;
+  margin-top: 16rpx;
+}
+
+.nursing-med {
+  font-size: 25rpx;
+  color: #417DB8;
+  margin-top: 10rpx;
+}
+
+.nursing-med-warn {
+  color: #D64545;
+  font-weight: 600;
+}
+
+.copy-btn {
+  margin-top: 20rpx;
+}
+
+.chart-canvas {
+  width: 100%;
+  height: 360rpx;
+}
+
+.eval-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+
+.eval-title {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #3E362E;
+}
+
+.eval-ref {
+  font-size: 24rpx;
+  color: #7A7267;
+  margin-top: 8rpx;
+}
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.form-row-2 {
+  display: flex;
+  gap: 18rpx;
+}
+
+.half {
+  flex: 1;
+}
+
+.outdoor-summary-card {
+  background: linear-gradient(135deg, #FFFFFF 0%, #EEF9F2 100%);
+  border: 2rpx solid #D5EFE0;
+}
+
+.outdoor-track {
+  height: 16rpx;
+  background: #DCEEE3;
+  border-radius: 999rpx;
+  overflow: hidden;
+}
+
+.outdoor-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #5DBB8A 0%, #3E9E6D 100%);
+  border-radius: 999rpx;
+}
+
+.milk-summary-card {
+  background: linear-gradient(135deg, #FFFFFF 0%, #FFF5EC 100%);
+  border: 2rpx solid #F4DEC8;
+}
+
+.milk-track {
+  height: 16rpx;
+  background: #F4E6D6;
+  border-radius: 999rpx;
+  overflow: hidden;
+}
+
+.milk-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #F5A36C 0%, #E07B3C 100%);
+  border-radius: 999rpx;
+}
+
+.water-summary-card {
+  background: linear-gradient(135deg, #FFFFFF 0%, #EDF7FD 100%);
+  border: 2rpx solid #CFE6F7;
+}
+
+.water-track {
+  height: 16rpx;
+  background: #DCEEF9;
+  border-radius: 999rpx;
+  overflow: hidden;
+}
+
+.water-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #6EB6EC 0%, #418CD1 100%);
+  border-radius: 999rpx;
+}
+
+.trend7-box {
+  margin-top: 18rpx;
+  padding-top: 14rpx;
+  border-top: 2rpx solid rgba(0, 0, 0, 0.05);
+}
+
+.trend7-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-bottom: 12rpx;
+}
+
+.trend7-head-split {
+  margin-bottom: 4rpx;
+}
+
+.trend7-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 23rpx;
+  font-weight: 600;
+  color: #7A7267;
+  line-height: 1.35;
+}
+
+.trend7-hint {
+  font-size: 21rpx;
+  color: #9A9084;
+  line-height: 1.4;
+  margin-bottom: 12rpx;
+}
+
+.trend7-head-split .range-opt {
+  white-space: nowrap;
+  line-height: 1.35;
+}
+
+.trend7-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8rpx;
+  align-items: end;
+}
+
+.trend7-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4rpx;
+}
+
+.trend7-val {
+  font-size: 19rpx;
+  color: #7A7267;
+  min-height: 24rpx;
+  line-height: 24rpx;
+}
+
+.trend7-bar-wrap {
+  width: 24rpx;
+  height: 76rpx;
+  background: rgba(0, 0, 0, 0.05);
+  border-radius: 999rpx;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+}
+
+.trend7-bar {
+  width: 100%;
+  border-radius: 999rpx;
+}
+
+.trend7-bar-milk {
+  background: linear-gradient(180deg, #F5A36C 0%, #E07B3C 100%);
+}
+
+.trend7-bar-water {
+  background: linear-gradient(180deg, #6EB6EC 0%, #418CD1 100%);
+}
+
+.trend7-bar-sleep {
+  background: linear-gradient(180deg, #9C8BE8 0%, #7663D1 100%);
+}
+
+.trend7-bar-outdoor {
+  background: linear-gradient(180deg, #5DBB8A 0%, #3E9E6D 100%);
+}
+
+.trend7-bar-poop {
+  background: linear-gradient(180deg, #F0C05A 0%, #D99726 100%);
+}
+
+.trend7-day {
+  font-size: 20rpx;
+  color: #8C857B;
+}
+
+.trend7-day-today {
+  color: #E06E38;
+  font-weight: 700;
+}
+
+/* 当日天气与穿衣建议样式 */
+.weather-hero-card {
+  background: linear-gradient(135deg, #FFFFFF 0%, #EDF6FD 100%);
+  border: 2rpx solid #D4E8F8;
+}
+
+.weather-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-bottom: 18rpx;
+}
+
+.weather-city-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  background: #FFFFFF;
+  border: 2rpx solid #D4E8F8;
+  padding: 8rpx 20rpx;
+  border-radius: 999rpx;
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #2E5F8A;
+}
+
+.weather-actions {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+}
+
+.weather-action-link {
+  font-size: 23rpx;
+  color: #417DB8;
+  background: #FFFFFF;
+  padding: 8rpx 16rpx;
+  border-radius: 999rpx;
+  border: 2rpx solid #DCEBF7;
+}
+
+.weather-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.weather-temp-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 14rpx;
+}
+
+.weather-temp {
+  font-size: 56rpx;
+  font-weight: 700;
+  color: #2C4A66;
+  line-height: 1.1;
+}
+
+.weather-range {
+  font-size: 25rpx;
+  color: #5C738A;
+}
+
+.weather-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14rpx;
+  margin-top: 14rpx;
+  font-size: 23rpx;
+  color: #5C738A;
+}
+
+.weather-source {
+  margin-top: 12rpx;
+  font-size: 21rpx;
+  color: #8296A8;
+}
+
+.dress-row {
+  padding: 16rpx 0;
+  border-bottom: 2rpx solid #F5EFE6;
+}
+
+.dress-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.dress-label {
+  display: block;
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #3E362E;
+  margin-bottom: 6rpx;
+}
+
+.dress-val {
+  display: block;
+  font-size: 26rpx;
+  color: #5C5248;
+  line-height: 1.55;
+}
+
+.dress-alert-item {
+  background: #FFF7EC;
+  border-left: 6rpx solid #F28C5A;
+  border-radius: 14rpx;
+  padding: 16rpx 18rpx;
+  margin-bottom: 14rpx;
+}
+
+.dress-alert-item:last-child {
+  margin-bottom: 0;
+}
+
+.dress-alert-title {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #B85B21;
+}
+
+.dress-alert-desc {
+  font-size: 24rpx;
+  color: #6B5C4D;
+  margin-top: 6rpx;
+  line-height: 1.5;
+}
+
+.dress-tip-box {
+  background: #FAF7F2;
+  border-radius: 18rpx;
+  padding: 18rpx 20rpx;
+  font-size: 25rpx;
+  color: #5C5248;
+  line-height: 1.6;
+}
+
+/* 复盘工具条与洞察样式 */
+.review-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-bottom: 18rpx;
+  padding: 0 4rpx;
+}
+
+.review-toolbar-hint {
+  font-size: 27rpx;
+  color: #6B6258;
+  flex: 1;
+  min-width: 0;
+}
+
+.review-copy-pill {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #D46A34;
+  background: #FFF3E8;
+  border: 2rpx solid #F4D5BC;
+  padding: 10rpx 20rpx;
+  border-radius: 999rpx;
+  flex-shrink: 0;
+}
+
+.insight-strip {
+  display: grid;
+  gap: 10rpx;
+  margin-top: 14rpx;
+}
+
+.insight-strip-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.insight-strip-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.insight-cell {
+  background: rgba(255, 255, 255, 0.72);
+  border: 2rpx solid rgba(0, 0, 0, 0.04);
+  border-radius: 16rpx;
+  padding: 14rpx 8rpx;
+  text-align: center;
+}
+
+.insight-val {
+  display: block;
+  font-size: 29rpx;
+  font-weight: 700;
+  color: #2D261F;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.insight-lbl {
+  display: block;
+  font-size: 24rpx;
+  color: #7A7267;
+  margin-top: 4rpx;
+}
+
+.range-toggle {
+  display: inline-flex;
+  background: rgba(0, 0, 0, 0.05);
+  border-radius: 999rpx;
+  padding: 4rpx;
+  gap: 4rpx;
+  flex-shrink: 0;
+}
+
+.range-opt {
+  font-size: 20rpx;
+  color: #7A7267;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+}
+
+.range-opt-active {
+  background: #FFFFFF;
+  color: #E06E38;
+  font-weight: 700;
+  box-shadow: 0 2rpx 6rpx rgba(0, 0, 0, 0.06);
+}
+
+.trend-chart-stage {
+  position: relative;
+}
+
+.trend-goal-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 2rpx dashed rgba(224, 110, 56, 0.45);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.trend-goal-tag {
+  position: absolute;
+  right: 0;
+  top: -24rpx;
+  font-size: 18rpx;
+  color: #D46A34;
+  background: rgba(255, 255, 255, 0.85);
+  padding: 0 6rpx;
+  border-radius: 6rpx;
+}
+
+.trend7-col {
+  padding: 6rpx 2rpx;
+  border-radius: 14rpx;
+}
+
+.trend7-col-selected {
+  background: rgba(242, 140, 90, 0.14);
+}
+
+.trend30-scroll {
+  width: 100%;
+  white-space: nowrap;
+}
+
+.trend30-row {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 8rpx;
+  padding-bottom: 4rpx;
+}
+
+.trend30-col {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4rpx;
+  width: 34rpx;
+  padding: 6rpx 2rpx;
+  border-radius: 10rpx;
+}
+
+.trend30-val {
+  font-size: 17rpx;
+  color: #8C857B;
+  min-height: 22rpx;
+  line-height: 22rpx;
+}
+
+.trend30-bar-wrap {
+  width: 16rpx;
+  height: 76rpx;
+  background: rgba(0, 0, 0, 0.05);
+  border-radius: 999rpx;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+}
+
+.trend30-day {
+  font-size: 18rpx;
+  color: #8C857B;
+}
+
+.detail-head-left {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  flex-wrap: wrap;
+}
+
+.filter-clear-pill {
+  font-size: 21rpx;
+  color: #D46A34;
+  background: #FFF1E5;
+  border: 2rpx solid #F4D2B7;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  font-weight: 600;
+}
+
+.date-group {
+  margin-top: 16rpx;
+}
+
+.date-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #FFF4EA;
+  border: 2rpx solid #F4DFCC;
+  padding: 14rpx 20rpx;
+  border-radius: 16rpx;
+  margin-bottom: 8rpx;
+}
+
+.date-group-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #2D261F;
+}
+
+.date-group-count {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #E06E38;
+}
+
+.record-actions {
+  display: flex;
+  align-items: center;
+  gap: 22rpx;
+}
+
+.edit-link {
+  font-size: 28rpx;
+  color: #417DB8;
+}
+
+.inspect-link {
+  font-size: 23rpx;
+  color: #C95B2B;
+  background: #FFF3E8;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  font-weight: 600;
+}
+
+/* 今日五大类追踪（紧凑单行5列） */
+.diet-track-card {
+  padding: 22rpx 24rpx;
+}
+
+.diet-today-strip {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8rpx;
+}
+
+.diet-mini-cell {
+  background: #FAF7F2;
+  border: 2rpx solid #EFE9DF;
+  border-radius: 14rpx;
+  padding: 10rpx 4rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4rpx;
+}
+
+.diet-mini-cell-done {
+  background: #F4FBF7;
+  border-color: #CFEBD9;
+}
+
+.diet-mini-icon {
+  font-size: 28rpx;
+  line-height: 1.1;
+}
+
+.diet-mini-label {
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #2D261F;
+  line-height: 1.2;
+}
+
+.diet-mini-status {
+  font-size: 22rpx;
+  font-weight: 600;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.diet-eaten-line {
+  margin-top: 12rpx;
+  padding: 10rpx 14rpx;
+  border-radius: 12rpx;
+  background: #FAF7F2;
+  font-size: 26rpx;
+  line-height: 1.5;
+  color: #4A4036;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.diet-eaten-prefix {
+  font-weight: 700;
+  color: #7A7267;
+}
+
+.diet-eaten-text {
+  color: #4A4036;
+}
+
+/* 近7天营养覆盖框（结构化5列 + 默认缩略明细） */
+.week-diet-bar {
+  margin-top: 14rpx;
+  padding: 14rpx 16rpx;
+  background: #FAF7F2;
+  border: 2rpx solid #F0EAE0;
+  border-radius: 16rpx;
+}
+
+.week-diet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10rpx;
+  margin-bottom: 10rpx;
+}
+
+.week-diet-head-left {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex: 1;
+  min-width: 0;
+}
+
+.week-diet-title {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #2D261F;
+  line-height: 1.3;
+}
+
+.week-diet-count-pill {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #417DB8;
+  background: #EDF4FC;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  flex-shrink: 0;
+}
+
+.week-diet-toggle {
+  font-size: 25rpx;
+  font-weight: 600;
+  color: #E06E38;
+  flex-shrink: 0;
+}
+
+.week-days-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8rpx;
+}
+
+.week-day-cell {
+  background: #FFFFFF;
+  border-radius: 12rpx;
+  padding: 8rpx 4rpx;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2rpx;
+}
+
+.week-day-lbl {
+  font-size: 20rpx;
+  color: #8C857B;
+}
+
+.week-day-val {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #A0968B;
+}
+
+.week-day-val-on {
+  color: #D96B38;
+}
+
+.week-diet-detail {
+  margin-top: 12rpx;
+  padding-top: 12rpx;
+  border-top: 2rpx dashed #E8E0D4;
+}
+
+.ai-diet-btn {
+  margin-top: 12rpx;
+  padding: 12rpx 18rpx;
+  border-radius: 14rpx;
+  background: linear-gradient(135deg, #FFF5EB 0%, #FFEBD9 100%);
+  border: 2rpx solid #F4D2B5;
+  color: #C85C24;
+  font-size: 25rpx;
+  font-weight: 600;
+  text-align: center;
+}
+
+.week-subcat-chips {
+  margin-top: 10rpx;
+  gap: 8rpx;
+}
+
+.week-subcat-pill {
+  font-size: 22rpx;
+  padding: 6rpx 14rpx;
+  line-height: 1.35;
+}
+
+.week-diet-sub {
+  display: block;
+  font-size: 22rpx;
+  color: #7A7267;
+  line-height: 1.45;
+}
+
+/* 辅食明细缩略行与展开链接 */
+.diet-brief-row {
+  margin-top: 10rpx;
+  padding: 10rpx 14rpx;
+  background: #FAF7F2;
+  border-radius: 14rpx;
+}
+
+.diet-brief-text {
+  font-size: 29rpx;
+  color: #2D261F;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.detail-toggle-link {
+  font-size: 27rpx;
+  font-weight: 600;
+  color: #E06E38;
+}
+
+.pill-clickable {
+  border: 2rpx solid transparent;
+}
+
+.pill-selected {
+  border-color: #E06E38 !important;
+  box-shadow: 0 2rpx 8rpx rgba(224, 110, 56, 0.2);
+}
+
+.growth-metrics-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+  margin-top: 12rpx;
+}
+
+.growth-metric-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  font-size: 27rpx;
+  color: #3E362E;
+}
+
+.growth-delta {
+  font-size: 20rpx;
+  color: #3E9E6D;
+  background: #EAF7F0;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  font-weight: 600;
+}
+
+.poop-diet-banner {
+  background: #FFF6EE;
+  border-radius: 16rpx;
+  padding: 16rpx 18rpx;
+  margin-bottom: 18rpx;
+}
+
+.poop-diet-time {
+  display: block;
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #3E362E;
+}
+
+.poop-diet-desc {
+  display: block;
+  font-size: 23rpx;
+  color: #8C5A3C;
+  margin-top: 6rpx;
+}
+
+.poop-diet-row {
+  padding: 16rpx 0;
+  border-bottom: 2rpx solid #F5EFE6;
+}
+
+.poop-diet-row:last-child {
+  border-bottom: none;
+}
+
+.poop-diet-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10rpx;
+}
+
+.poop-diet-row-body {
+  font-size: 26rpx;
+  color: #3E362E;
+  margin-top: 10rpx;
+  line-height: 1.5;
+}
+
+.day-jump-pill {
+  font-size: 25rpx;
+  color: #417DB8;
+  background: #EDF6FD;
+  border: 2rpx solid #CFE6F7;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  font-weight: 600;
+}
+
+.load-more-btn {
+  margin-top: 20rpx;
+  text-align: center;
+  padding: 18rpx 0;
+  background: #FAF7F2;
+  color: #6B6258;
+  font-size: 28rpx;
+  font-weight: 600;
+  border-radius: 16rpx;
+}
+
+.week-diet-hint {
+  display: block;
+  margin-top: 10rpx;
+  font-size: 27rpx;
+  font-weight: 600;
+  color: #C95B2B;
+  line-height: 1.5;
+}
+
+.week-diet-prefs {
+  margin-top: 8rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.week-diet-pref-good {
+  font-size: 27rpx;
+  color: #3E8E63;
+}
+
+.week-diet-pref-poor {
+  font-size: 27rpx;
+  color: #B86B11;
+}
+
+/* 喂养记录页：长辈超大字模式适配（原大字版已升级为新标准版，长辈版再大一档） */
+.elder-mode .top-tabs {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.elder-mode .top-tab {
+  font-size: 35rpx;
+  padding: 18rpx 4rpx;
+}
+
+.elder-mode .summary-head-sub {
+  font-size: 33rpx;
+}
+
+.elder-mode .review-toolbar-hint {
+  font-size: 32rpx;
+}
+
+.elder-mode .review-copy-pill {
+  font-size: 31rpx;
+  padding: 12rpx 22rpx;
+}
+
+.elder-mode .insight-strip-3,
+.elder-mode .insight-strip-4 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.elder-mode .insight-strip-3 .insight-cell:last-child {
+  grid-column: 1 / -1;
+}
+
+.elder-mode .insight-cell {
+  padding: 16rpx 12rpx;
+}
+
+.elder-mode .stat-box {
+  padding: 20rpx 14rpx;
+}
+
+.elder-mode .stat-val {
+  font-size: 38rpx;
+}
+
+.elder-mode .stat-lbl {
+  font-size: 29rpx;
+}
+
+.elder-mode .metric-row {
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.elder-mode .metric-tabs {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10rpx;
+}
+
+.elder-mode .metric-tab {
+  text-align: center;
+  padding: 14rpx 6rpx;
+  font-size: 30rpx;
+  white-space: nowrap;
+}
+
+.elder-mode .metric-row .add-mini-btn {
+  width: 100%;
+  text-align: center;
+}
+
+.chart-box {
+  position: relative;
+  width: 100%;
+  height: 360rpx;
+  overflow: hidden;
+  margin-top: 16rpx;
+}
+
+.chart-canvas-offscreen {
+  position: fixed;
+  left: -9999rpx;
+  top: 0;
+  width: 640rpx;
+  height: 360rpx;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.routine-chart-box {
+  position: relative;
+  width: 100%;
+  height: 430rpx;
+  overflow: hidden;
+  margin-top: 8rpx;
+}
+
+.routine-chart-canvas {
+  width: 100%;
+  height: 430rpx;
+  display: block;
+}
+
+.routine-chart-offscreen {
+  position: fixed;
+  left: -9999rpx;
+  top: 0;
+  width: 640rpx;
+  height: 430rpx;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sleep-chart-head {
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+
+.sleep-chart-switch {
+  display: inline-flex;
+  background: #F1ECE4;
+  border-radius: 999rpx;
+  padding: 4rpx;
+  gap: 4rpx;
+}
+
+.sleep-chart-opt {
+  font-size: 23rpx;
+  font-weight: 600;
+  color: #7A7267;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+}
+
+.sleep-chart-opt-active {
+  background: #FFFFFF;
+  color: #6B56C6;
+  box-shadow: 0 2rpx 6rpx rgba(0, 0, 0, 0.06);
+}
+
+.routine-sub-hint {
+  font-size: 22rpx;
+  color: #9A9084;
+  flex-shrink: 0;
+}
+
+.trend-sub-caption {
+  font-size: 22rpx;
+  color: #8C857B;
+  margin-bottom: 10rpx;
+}
+
+.routine-insight-box {
+  margin-top: 14rpx;
+  padding: 16rpx 18rpx;
+  background: #FAF8F4;
+  border: 2rpx solid #EFE9E0;
+  border-radius: 16rpx;
+}
+
+.routine-insight-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10rpx;
+  margin-bottom: 8rpx;
+}
+
+.routine-insight-title {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #3E362E;
+}
+
+.routine-status-pill {
+  font-size: 21rpx;
+  padding: 3rpx 14rpx;
+}
+
+.routine-insight-headline {
+  font-size: 25rpx;
+  font-weight: 600;
+  color: #5C5248;
+  line-height: 1.45;
+  margin-bottom: 10rpx;
+}
+
+.routine-tip-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8rpx;
+  padding: 10rpx 12rpx;
+  border-radius: 12rpx;
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  line-height: 1.5;
+}
+
+.routine-tip-good {
+  background: #EAF8F0;
+  color: #256F46;
+}
+
+.routine-tip-warn {
+  background: #FFF4E8;
+  color: #9C4E18;
+}
+
+.routine-tip-tip {
+  background: #F2F0FC;
+  color: #4D3F91;
+}
+
+.routine-tip-icon {
+  flex-shrink: 0;
+  line-height: 1.45;
+}
+
+.routine-tip-text {
+  flex: 1;
+}
+
+.elder-mode .insight-val {
+  font-size: 35rpx;
+}
+
+.elder-mode .insight-lbl {
+  font-size: 29rpx;
+}
+
+.elder-mode .kb-link-text {
+  font-size: 34rpx;
+}
+
+.elder-mode .diet-today-strip,
+.elder-mode .week-days-grid {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10rpx;
+}
+
+.elder-mode .week-diet-title {
+  font-size: 34rpx;
+}
+
+.elder-mode .diet-mini-label {
+  font-size: 30rpx;
+}
+
+.elder-mode .diet-mini-status {
+  font-size: 27rpx;
+}
+
+.elder-mode .diet-eaten-line {
+  font-size: 31rpx;
+}
+
+.elder-mode .week-diet-count-pill,
+.elder-mode .week-diet-toggle,
+.elder-mode .week-day-lbl {
+  font-size: 29rpx;
+}
+
+.elder-mode .week-day-val {
+  font-size: 33rpx;
+}
+
+.elder-mode .week-subcat-pill {
+  font-size: 30rpx;
+}
+
+.elder-mode .diet-brief-text,
+.elder-mode .diet-brief-label {
+  font-size: 34rpx;
+}
+
+.elder-mode .detail-toggle-link {
+  font-size: 32rpx;
+}
+
+.elder-mode .week-diet-sub,
+.elder-mode .week-diet-hint,
+.elder-mode .week-diet-pref-good,
+.elder-mode .week-diet-pref-poor,
+.elder-mode .allergy-summary-note,
+.elder-mode .fruit-unit-hint-bar,
+.elder-mode .ai-diet-btn,
+.elder-mode .sleep-chart-opt,
+.elder-mode .routine-insight-title,
+.elder-mode .routine-insight-headline,
+.elder-mode .routine-tip-item {
+  font-size: 32rpx;
+}
+
+.elder-mode .routine-sub-hint,
+.elder-mode .trend-sub-caption,
+.elder-mode .routine-status-pill {
+  font-size: 27rpx;
+}
+
+.elder-mode .trend7-head-split {
+  gap: 12rpx;
+  margin-bottom: 6rpx;
+}
+
+.elder-mode .trend7-head-split .trend7-title {
+  color: #2D261F;
+  line-height: 1.35;
+}
+
+.elder-mode .trend7-head-split .range-opt {
+  font-size: 27rpx;
+  padding: 6rpx 16rpx;
+  line-height: 1.3;
+}
+
+.elder-mode .trend7-hint {
+  font-size: 27rpx;
+  color: #5C5248;
+  line-height: 1.45;
+  margin-bottom: 14rpx;
+}
+
+.elder-mode .allergy-summary-name,
+.elder-mode .dish-name-val {
+  font-size: 36rpx;
+}
+
+.elder-mode .day-jump-pill {
+  font-size: 30rpx;
+  padding: 8rpx 18rpx;
+}
+
+.allergy-summary-card {
+  background: linear-gradient(135deg, #FFFFFF 0%, #FFF7F7 100%);
+  border: 2rpx solid #F5D4D4;
+}
+
+.allergy-summary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.allergy-summary-item {
+  background: #FFFFFF;
+  border: 2rpx solid #F2DFDF;
+  border-radius: 16rpx;
+  padding: 14rpx 18rpx;
+}
+
+.allergy-summary-item-active {
+  border-color: #D64545;
+  background: #FFF2F2;
+}
+
+.allergy-summary-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10rpx;
+}
+
+.allergy-summary-name-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  flex-wrap: wrap;
+}
+
+.allergy-summary-name {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #3E362E;
+}
+
+.allergy-tag-sm {
+  font-size: 22rpx;
+  padding: 2rpx 12rpx;
+}
+
+.allergy-summary-note {
+  font-size: 26rpx;
+  color: #8F4242;
+  margin-top: 6rpx;
+  line-height: 1.45;
+}
+
+.dish-name-line {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  margin-top: 10rpx;
+}
+
+.dish-name-tag {
+  font-size: 23rpx;
+  font-weight: 700;
+  color: #C95B2B;
+  background: #FFF1E5;
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  flex-shrink: 0;
+}
+
+.dish-name-val {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #3E362E;
+}
+
+.diet-brief-label {
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #6B6258;
+}
+
+.fruit-unit-hint-bar {
+  font-size: 24rpx;
+  color: #8A5A36;
+  background: #FFF6EE;
+  border-radius: 12rpx;
+  padding: 10rpx 14rpx;
+  margin-bottom: 12rpx;
+  line-height: 1.45;
+}
+
+.unit-quick-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin-top: 12rpx;
+}
