@@ -312,10 +312,11 @@
                 <view class="row-info">
                   <view class="row-headline">
                     <text class="row-name">睡眠</text>
-                    <text class="row-val">{{activeSleep.running ? activeSleep.elapsedText : todaySummary.sleepText}}</text>
+                    <text wx:if="{{activeSleep.running}}" class="sleep-live-badge">正在睡</text>
+                    <text class="row-val {{activeSleep.running ? 'sleep-val-active' : ''}}">{{activeSleep.running ? activeSleep.elapsedText : todaySummary.sleepText}}</text>
                     <text class="row-detail-hint">明细›</text>
                   </view>
-                  <view wx:if="{{activeSleep.running}}" class="row-sub-meta sleep-meta-active" catchtap="onAdjustActiveSleepStart">🌙 {{activeSleep.startTimeText}} 入睡 ✎{{activeSleep.creatorRole ? ' · ' + activeSleep.creatorRole + '开启' : ''}}</view>
+                  <view wx:if="{{activeSleep.running}}" class="row-sub-meta sleep-meta-active" catchtap="onAdjustActiveSleepStart">🌙 {{activeSleep.startTimeText}} 入睡 ✎{{activeSleep.creatorRole ? ' · ' + activeSleep.creatorRole + '开启' : ''}}{{activeSleep.syncPending ? ' · 同步中…' : activeSleep.syncUnsupported ? ' · 仅本机' : ''}}</view>
                   <view wx:elif="{{wakeWindow.text}}" class="row-sub-meta {{wakeWindow.isLong ? 'sleep-meta-warn' : ''}}">☀️ {{wakeWindow.text}}{{wakeWindow.isLong ? ' · 可准备哄睡' : ''}}</view>
                 </view>
               </view>

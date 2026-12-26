@@ -502,6 +502,35 @@ exports.main = async (event) => {
         return { ok: true, data: nextPrefs };
       }
 
+      case 'getActiveSleep': {
+        const member = await requireMembership(OPENID);
+        const famRes = await db.collection('mm_families').doc(member.familyId).get().catch(() => null);
+        const family = famRes && famRes.data ? famRes.data : null;
+        if (!family) {
+          return {
+            ok: true,
+            data: {
+              familyId: member.familyId,
+              hasRemoteField: false,
+              activeSleep: null,
+              familyUpdatedAt: 0,
+              serverTime: Date.now()
+            }
+          };
+        }
+        const hasRemoteField = Object.prototype.hasOwnProperty.call(family, 'activeSleep');
+        return {
+          ok: true,
+          data: {
+            familyId: family._id || member.familyId,
+            hasRemoteField,
+            activeSleep: hasRemoteField ? family.activeSleep : null,
+            familyUpdatedAt: Number(family.updatedAt) || 0,
+            serverTime: Date.now()
+          }
+        };
+      }
+
       case 'setActiveSleep': {
         const member = await requireMembership(OPENID);
         const raw = event.activeSleep;
@@ -517,7 +546,7 @@ exports.main = async (event) => {
         }
         await db.collection('mm_families').doc(member.familyId).update({
           data: {
-            activeSleep: nextActiveSleep,
+            activeSleep: db.command.set(nextActiveSleep),
             updatedAt: now
           }
         });

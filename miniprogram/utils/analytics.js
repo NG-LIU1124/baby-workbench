@@ -1635,6 +1635,7 @@ function reconcileActiveSleepState({
   loadStartedAt,
   familyUpdatedAt,
   clearedLocallyAt,
+  clearedStartTime,
   now
 }) {
   const nowTs = Number(now) || Date.now();
@@ -1692,11 +1693,14 @@ function reconcileActiveSleepState({
 
   if (validRemote) {
     const remoteUpdatedAt = Number(validRemote.updatedAt) || Number(validRemote.startTime) || 0;
-    // 本地刚结束/取消：若该次拉取早于取消，或云端计时本身早于本地取消时间，禁止旧计时复活
+    const isDifferentFromCleared =
+      Number(clearedStartTime) > 0 && Number(validRemote.startTime) !== Number(clearedStartTime);
+    // 本地刚结束/取消：若该次拉取早于取消，或拉到的是同一段旧计时，禁止旧计时复活；
+    // 若在本地取消后发起的新拉取拿到了家人新开启的另一段计时（startTime 不同），立即同步展示
     if (
       clearedLocallyAt &&
       ((loadStartedAt && loadStartedAt < clearedLocallyAt) ||
-        (remoteUpdatedAt > 0 && remoteUpdatedAt < clearedLocallyAt))
+        (!isDifferentFromCleared && remoteUpdatedAt > 0 && remoteUpdatedAt < clearedLocallyAt))
     ) {
       return { action: 'ignore', nextSleep: validLocal, shouldRetryPush: false };
     }
@@ -1720,7 +1724,8 @@ function reconcileActiveSleepState({
         creatorRole: String(validRemote.creatorRole || '').trim(),
         startedLocallyAt: sameStart && validLocal.startedLocallyAt ? validLocal.startedLocallyAt : 0,
         cloudSynced: true,
-        syncedAt: remoteUpdatedAt || (sameStart && validLocal.syncedAt) || nowTs
+        syncedAt: sameStart && validLocal.syncedAt ? validLocal.syncedAt : nowTs,
+        remoteUpdatedAt: remoteUpdatedAt || (sameStart && validLocal.remoteUpdatedAt) || 0
       },
       shouldRetryPush: false
     };
@@ -1741,10 +1746,11 @@ function reconcileActiveSleepState({
   }
 
   const localSyncTs = Number(validLocal.syncedAt || validLocal.startedLocallyAt || 0);
-  // 若该次拉取发起早于本地同步完成，或云端 family.updatedAt 早于本地同步，说明是旧快照
+  const serverSyncRef = Number(validLocal.remoteUpdatedAt || localSyncTs || 0);
+  // 若该次拉取发起早于本地同步完成，或云端 family.updatedAt 早于该次云端写入时间，说明是旧快照
   if (
     (loadStartedAt && localSyncTs && loadStartedAt < localSyncTs) ||
-    (familyUpdatedAt && localSyncTs && Number(familyUpdatedAt) < localSyncTs - 2000)
+    (familyUpdatedAt && serverSyncRef && Number(familyUpdatedAt) < serverSyncRef - 2000)
   ) {
     return {
       action: 'keep_local',

@@ -258,11 +258,42 @@ function checkCoreUtils() {
     now: baseTs
   });
   assert.strictEqual(noResurrectDecision.action, 'ignore');
+  // 6) 本地结束过前一段睡眠后，即使本机时钟略快，其他家人新开启的另一段睡眠（startTime 不同）应立即同步展示
+  const newRemoteAfterClearDecision = reconcileActiveSleepState({
+    localSleep: null,
+    remoteSleep: { startTime: baseTs - 5000, creatorRole: '妈妈', updatedAt: baseTs - 5000 },
+    hasRemoteField: true,
+    isOfflineSnapshot: false,
+    loadStartedAt: baseTs + 1000,
+    clearedLocallyAt: baseTs,
+    clearedStartTime: baseTs - 3600000,
+    now: baseTs + 1000
+  });
+  assert.strictEqual(newRemoteAfterClearDecision.action, 'use_remote');
+  assert.strictEqual(newRemoteAfterClearDecision.nextSleep.startTime, baseTs - 5000);
+  // 7) 使用服务端 remoteUpdatedAt 比较 familyUpdatedAt，不受本机时钟偏差影响
+  const clockSkewEndedDecision = reconcileActiveSleepState({
+    localSleep: {
+      startTime: baseTs - 600000,
+      creatorRole: '妈妈',
+      cloudSynced: true,
+      syncedAt: baseTs + 120000,
+      remoteUpdatedAt: baseTs - 590000
+    },
+    remoteSleep: null,
+    hasRemoteField: true,
+    isOfflineSnapshot: false,
+    loadStartedAt: baseTs + 180000,
+    familyUpdatedAt: baseTs - 10000,
+    now: baseTs + 180000
+  });
+  assert.strictEqual(clockSkewEndedDecision.action, 'clear_local');
 
   // 首页聚合读取与本地 SWR 快照回归检查（本地演示模式下直接验证）
   const storage = require('../miniprogram/services/storage');
   assert.strictEqual(typeof storage.getHomeSnapshot, 'function');
   assert.strictEqual(typeof storage.loadHomeWorkbench, 'function');
+  assert.strictEqual(typeof storage.getActiveSleep, 'function');
   assert.strictEqual(typeof storage.getLastMutationTime, 'function');
   const localSnap = storage.getHomeSnapshot();
   assert(localSnap && localSnap.ctx && localSnap.ctx.family && Array.isArray(localSnap.records));

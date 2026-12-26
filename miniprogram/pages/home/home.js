@@ -297,7 +297,9 @@ Page({
       startTime: 0,
       startTimeText: '',
       elapsedText: '',
-      creatorRole: ''
+      creatorRole: '',
+      syncPending: false,
+      syncUnsupported: false
     },
     wakeWindow: {
       text: '',
@@ -330,6 +332,7 @@ Page({
   },
 
   async onShow() {
+    this._isPageVisible = true;
     const elder = app.getElderMode ? app.getElderMode() : false;
     if (app.attachTabBarAutoHide) {
       app.attachTabBarAutoHide(this, (d) => Boolean(d.activeModal));
@@ -350,6 +353,7 @@ Page({
       ...layout
     });
     this.syncActiveSleepTimer();
+    this.startActiveSleepPoll();
     this.refreshBgPlayback();
     this.loadWorkbench({ force: false });
     sssTracker
@@ -469,18 +473,14 @@ Page({
   },
 
   onHide() {
-    if (this._sleepTimer) {
-      clearInterval(this._sleepTimer);
-      this._sleepTimer = null;
-    }
+    this._isPageVisible = false;
+    this.stopActiveSleepTimers();
     this.dismissUndoSnackbar();
   },
 
   onUnload() {
-    if (this._sleepTimer) {
-      clearInterval(this._sleepTimer);
-      this._sleepTimer = null;
-    }
+    this._isPageVisible = false;
+    this.stopActiveSleepTimers();
     this.dismissUndoSnackbar();
   },
 
@@ -548,7 +548,7 @@ Page({
       }
     }
 
-    // 2. 30 秒内切回今日页且无跨页写入时跳过重复云端请求，下拉刷新或写入操作始终强制刷新
+    // 2. 30 秒内切回今日页且无跨页写入时跳过重复全量拉取，但仍轻量同步家庭共享睡眠计时
     const lastMut = storage.getLastMutationTime ? storage.getLastMutationTime() : 0;
     const hasExternalMutation = lastMut > (this._lastSyncedMutationAt || 0);
     if (
@@ -559,6 +559,9 @@ Page({
       this._lastCloudLoadAt &&
       Date.now() - this._lastCloudLoadAt < 30000
     ) {
+      if (isCloud) {
+        this.syncRemoteActiveSleep();
+      }
       return;
     }
 
@@ -618,33 +621,14 @@ Page({
     // 同步家庭共享的进行中睡眠计时（防止未同步本地计时、离线快照或旧拉取覆盖本地计时）
     if (!opts.skipRemoteSleepSync && ctx.family) {
       const hasRemoteField = Object.prototype.hasOwnProperty.call(ctx.family, 'activeSleep');
-      const localSleep = this.readActiveSleep();
-      const decision = reconcileActiveSleepState({
-        localSleep,
+      this.applyRemoteActiveSleep({
         remoteSleep: hasRemoteField ? ctx.family.activeSleep : null,
         hasRemoteField,
         isOfflineSnapshot: Boolean(opts.isOfflineSnapshot),
         loadStartedAt: Number(opts.loadStartedAt) || 0,
         familyUpdatedAt: Number(ctx.family.updatedAt) || 0,
-        clearedLocallyAt: Number(this._sleepClearedLocallyAt) || 0,
         now
       });
-      if (decision.action === 'use_remote' && decision.nextSleep) {
-        this.saveActiveSleep(decision.nextSleep);
-      } else if (decision.action === 'clear_local') {
-        try {
-          if (typeof wx !== 'undefined' && wx.removeStorageSync) {
-            wx.removeStorageSync(ACTIVE_SLEEP_KEY);
-          }
-        } catch (err) {}
-      } else if (
-        decision.action === 'keep_local' &&
-        decision.shouldRetryPush &&
-        decision.nextSleep &&
-        !this._cloudActiveSleepUnsupported
-      ) {
-        this.pushActiveSleepToCloud(decision.nextSleep);
-      }
     }
 
     // 同步云端“生病护理期已痊愈”时间点（多成员共享）
@@ -2205,11 +2189,132 @@ Page({
       visibleReminders: next ? all : all.slice(0, 3)
     });
   },
+  stopActiveSleepTimers() {
+    if (this._sleepTimer) {
+      clearInterval(this._sleepTimer);
+      this._sleepTimer = null;
+    }
+    if (this._activeSleepPollTimer) {
+      clearInterval(this._activeSleepPollTimer);
+      this._activeSleepPollTimer = null;
+    }
+    if (this._activeSleepRetryTimer) {
+      clearTimeout(this._activeSleepRetryTimer);
+      this._activeSleepRetryTimer = null;
+    }
+  },
+  startActiveSleepPoll() {
+    if (this._activeSleepPollTimer) {
+      clearInterval(this._activeSleepPollTimer);
+      this._activeSleepPollTimer = null;
+    }
+    if (!storage.isCloudMode()) return;
+    this._activeSleepPollTimer = setInterval(() => {
+      if (!this._isPageVisible || this.data.needsOnboarding) return;
+      const cur = this.readActiveSleep();
+      if (cur && !cur.cloudSynced && !this._cloudActiveSleepUnsupported) {
+        this.pushActiveSleepToCloud(cur);
+        return;
+      }
+      this.syncRemoteActiveSleep();
+    }, 25000);
+  },
+  applyRemoteActiveSleep({
+    remoteSleep,
+    hasRemoteField,
+    isOfflineSnapshot,
+    loadStartedAt,
+    familyUpdatedAt,
+    now
+  }) {
+    const nowTs = Number(now) || Date.now();
+    const localSleep = this.readActiveSleep();
+    const clearedAt = Number(this._sleepClearedLocallyAt) || 0;
+    const clearedStart = Number(this._sleepClearedStartTime) || 0;
+    const decision = reconcileActiveSleepState({
+      localSleep,
+      remoteSleep,
+      hasRemoteField,
+      isOfflineSnapshot: Boolean(isOfflineSnapshot),
+      loadStartedAt: Number(loadStartedAt) || 0,
+      familyUpdatedAt: Number(familyUpdatedAt) || 0,
+      clearedLocallyAt: clearedAt,
+      clearedStartTime: clearedStart,
+      now: nowTs
+    });
+
+    // 非离线拉取且拉取晚于本地清除，若云端已确认无进行中睡眠，重置本地防复活标记
+    if (
+      !isOfflineSnapshot &&
+      hasRemoteField &&
+      (!remoteSleep || !Number(remoteSleep.startTime)) &&
+      clearedAt > 0 &&
+      (!loadStartedAt || loadStartedAt >= clearedAt)
+    ) {
+      this._sleepClearedLocallyAt = 0;
+      this._sleepClearedStartTime = 0;
+    }
+
+    if (decision.action === 'use_remote' && decision.nextSleep) {
+      this._sleepClearedLocallyAt = 0;
+      this._sleepClearedStartTime = 0;
+      this.saveActiveSleep(decision.nextSleep);
+      return true;
+    }
+    if (decision.action === 'clear_local') {
+      try {
+        if (typeof wx !== 'undefined' && wx.removeStorageSync) {
+          wx.removeStorageSync(ACTIVE_SLEEP_KEY);
+        }
+      } catch (err) {}
+      return true;
+    }
+    if (
+      decision.action === 'keep_local' &&
+      decision.shouldRetryPush &&
+      decision.nextSleep &&
+      !this._cloudActiveSleepUnsupported
+    ) {
+      this.pushActiveSleepToCloud(decision.nextSleep);
+    }
+    return false;
+  },
+  async syncRemoteActiveSleep() {
+    if (!storage.isCloudMode() || !storage.getActiveSleep || this.data.needsOnboarding) return;
+    const now = Date.now();
+    if (this._activeSleepSyncInFlight && now - this._activeSleepSyncInFlight < 4000) return;
+    this._activeSleepSyncInFlight = now;
+    const loadStartedAt = now;
+    try {
+      const res = await storage.getActiveSleep();
+      this._activeSleepSyncInFlight = 0;
+      if (!res || !res.hasRemoteField) return;
+      if (res.familyId && this._familyId && res.familyId !== this._familyId) return;
+      const changed = this.applyRemoteActiveSleep({
+        remoteSleep: res.activeSleep,
+        hasRemoteField: res.hasRemoteField,
+        isOfflineSnapshot: Boolean(res.fromSnapshot),
+        loadStartedAt,
+        familyUpdatedAt: Number(res.familyUpdatedAt) || 0,
+        now: Date.now()
+      });
+      if (changed) {
+        this.syncActiveSleepTimer();
+      }
+    } catch (err) {
+      this._activeSleepSyncInFlight = 0;
+    }
+  },
   readActiveSleep() {
     try {
       if (typeof wx !== 'undefined' && wx.getStorageSync) {
         const raw = wx.getStorageSync(ACTIVE_SLEEP_KEY);
-        if (raw && raw.startTime) return raw;
+        if (raw && raw.startTime) {
+          if (this._familyId && raw.familyId && raw.familyId !== this._familyId) {
+            return null;
+          }
+          return raw;
+        }
       }
     } catch (err) {}
     return null;
@@ -2217,15 +2322,41 @@ Page({
   saveActiveSleep(obj) {
     try {
       if (typeof wx !== 'undefined' && wx.setStorageSync) {
-        wx.setStorageSync(ACTIVE_SLEEP_KEY, obj);
+        const next =
+          obj && this._familyId && !obj.familyId
+            ? { ...obj, familyId: this._familyId }
+            : obj;
+        wx.setStorageSync(ACTIVE_SLEEP_KEY, next);
       }
     } catch (err) {}
   },
-  pushActiveSleepToCloud(payload) {
+  scheduleActiveSleepRetry(attempt) {
+    if (!this._isPageVisible || this._cloudActiveSleepUnsupported) return;
+    if (this._activeSleepRetryTimer) {
+      clearTimeout(this._activeSleepRetryTimer);
+      this._activeSleepRetryTimer = null;
+    }
+    const delays = [3000, 8000, 15000];
+    const idx = Math.max(0, Number(attempt) || 0);
+    if (idx >= delays.length) return;
+    this._activeSleepRetryTimer = setTimeout(() => {
+      this._activeSleepRetryTimer = null;
+      if (!this._isPageVisible) return;
+      const cur = this.readActiveSleep();
+      if (cur && !cur.cloudSynced && !this._cloudActiveSleepUnsupported) {
+        this.pushActiveSleepToCloud(cur, idx + 1);
+      }
+    }, delays[idx]);
+  },
+  pushActiveSleepToCloud(payload, retryAttempt) {
     if (!payload || !Number(payload.startTime)) return;
     const now = Date.now();
-    if (this._activeSleepPushInFlight && now - this._activeSleepPushInFlight < 5000) return;
+    if (this._activeSleepPushInFlight && now - this._activeSleepPushInFlight < 8000) {
+      this._pendingActiveSleepPush = true;
+      return;
+    }
     this._activeSleepPushInFlight = now;
+    this._pendingActiveSleepPush = false;
     const targetStart = Number(payload.startTime);
     const targetRole = String(payload.creatorRole || this.data.currentRole || '家人').trim() || '家人';
     storage
@@ -2234,30 +2365,63 @@ Page({
         this._activeSleepPushInFlight = 0;
         if (res && res.synced === false) {
           this._cloudActiveSleepUnsupported = true;
+          this.syncActiveSleepTimer();
           return;
         }
+        this._cloudActiveSleepUnsupported = false;
         const cur = this.readActiveSleep();
         if (cur && Number(cur.startTime) === targetStart) {
+          const remoteUpdatedAt = Number(res && res.activeSleep && res.activeSleep.updatedAt) || 0;
           this.saveActiveSleep({
             ...cur,
             cloudSynced: true,
-            syncedAt: Date.now()
+            syncedAt: Date.now(),
+            remoteUpdatedAt
           });
+          this.syncActiveSleepTimer();
+        } else if (cur && Number(cur.startTime) > 0 && !cur.cloudSynced) {
+          this.pushActiveSleepToCloud(cur, 0);
+          return;
+        }
+        if (this._pendingActiveSleepPush) {
+          this._pendingActiveSleepPush = false;
+          const latest = this.readActiveSleep();
+          if (latest && !latest.cloudSynced) {
+            this.pushActiveSleepToCloud(latest, 0);
+          }
         }
       })
       .catch(() => {
         this._activeSleepPushInFlight = 0;
+        this.syncActiveSleepTimer();
+        this.scheduleActiveSleepRetry(retryAttempt || 0);
       });
   },
   clearActiveSleep(skipCloudSync) {
+    const prev = this.readActiveSleep();
+    if (this._activeSleepRetryTimer) {
+      clearTimeout(this._activeSleepRetryTimer);
+      this._activeSleepRetryTimer = null;
+    }
+    this._pendingActiveSleepPush = false;
     try {
       if (typeof wx !== 'undefined' && wx.removeStorageSync) {
         wx.removeStorageSync(ACTIVE_SLEEP_KEY);
       }
     } catch (err) {}
     if (!skipCloudSync) {
-      this._sleepClearedLocallyAt = Date.now();
-      storage.setActiveSleep(null).catch(() => {});
+      const clearTs = Date.now();
+      this._sleepClearedLocallyAt = clearTs;
+      this._sleepClearedStartTime = Number(prev && prev.startTime) || 0;
+      storage
+        .setActiveSleep(null)
+        .then((res) => {
+          if (res && res.synced && this._sleepClearedLocallyAt === clearTs) {
+            this._sleepClearedLocallyAt = 0;
+            this._sleepClearedStartTime = 0;
+          }
+        })
+        .catch(() => {});
     }
     this.syncActiveSleepTimer();
   },
@@ -2292,7 +2456,9 @@ Page({
             startTime: 0,
             startTimeText: '',
             elapsedText: '',
-            creatorRole: ''
+            creatorRole: '',
+            syncPending: false,
+            syncUnsupported: false
           };
         }
         const prevWake = this.data.wakeWindow || {};
@@ -2305,12 +2471,17 @@ Page({
         return;
       }
       const elapsedMin = Math.max(0, Math.floor((now - cur.startTime) / 60000));
+      const isCloud = storage.isCloudMode();
+      const syncUnsupported = Boolean(isCloud && this._cloudActiveSleepUnsupported);
+      const syncPending = Boolean(isCloud && !cur.cloudSynced && !syncUnsupported);
       const nextActive = {
         running: true,
         startTime: cur.startTime,
         startTimeText: formatTime(cur.startTime),
-        elapsedText: `已睡 ${formatDurationMin(Math.max(1, elapsedMin))}`,
-        creatorRole: String(cur.creatorRole || '').trim()
+        elapsedText: elapsedMin < 1 ? '刚入睡' : `已睡 ${formatDurationMin(elapsedMin)}`,
+        creatorRole: String(cur.creatorRole || '').trim(),
+        syncPending,
+        syncUnsupported
       };
       const prevActive = this.data.activeSleep || {};
       const prevWake = this.data.wakeWindow || {};
@@ -2319,7 +2490,9 @@ Page({
         prevActive.startTime !== nextActive.startTime ||
         prevActive.startTimeText !== nextActive.startTimeText ||
         prevActive.elapsedText !== nextActive.elapsedText ||
-        prevActive.creatorRole !== nextActive.creatorRole;
+        prevActive.creatorRole !== nextActive.creatorRole ||
+        Boolean(prevActive.syncPending) !== nextActive.syncPending ||
+        Boolean(prevActive.syncUnsupported) !== nextActive.syncUnsupported;
       const wakeChanged = Boolean(prevWake.text) || Boolean(prevWake.isLong);
       if (activeChanged || wakeChanged) {
         const updates = {};
@@ -2343,15 +2516,17 @@ Page({
         creatorRole: this.data.currentRole || '家人',
         startedLocallyAt: now,
         cloudSynced: false,
-        syncedAt: 0
+        syncedAt: 0,
+        remoteUpdatedAt: 0
       };
       this._sleepClearedLocallyAt = 0;
+      this._sleepClearedStartTime = 0;
       this.saveActiveSleep(payload);
       this.syncActiveSleepTimer();
-      this.pushActiveSleepToCloud(payload);
+      this.pushActiveSleepToCloud(payload, 0);
       wx.showToast({
         title: this.data.isCloudMode
-          ? '已开始睡眠计时（全家同步，点入睡时间可微调）'
+          ? '已开始睡眠计时（同步中，点入睡时间可微调）'
           : '已开始睡眠计时（点入睡时间可微调）',
         icon: 'none'
       });
@@ -2362,25 +2537,20 @@ Page({
     if (this.data.isCloudMode && cur.cloudSynced) {
       try {
         const checkStartedAt = Date.now();
-        const freshCtx = await storage.bootstrap();
-        const isOffline = Boolean(storage.isOfflineSnapshot && storage.isOfflineSnapshot());
-        if (
-          !isOffline &&
-          freshCtx &&
-          freshCtx.family &&
-          Object.prototype.hasOwnProperty.call(freshCtx.family, 'activeSleep')
-        ) {
-          const remoteSleep = freshCtx.family.activeSleep;
+        const freshState = storage.getActiveSleep ? await storage.getActiveSleep() : null;
+        if (freshState && !freshState.fromSnapshot && freshState.hasRemoteField) {
+          const remoteSleep = freshState.activeSleep;
           const syncedAt = Number(cur.syncedAt || cur.startedLocallyAt || 0);
-          const famUpdated = Number(freshCtx.family.updatedAt) || 0;
+          const serverSyncRef = Number(cur.remoteUpdatedAt || syncedAt || 0);
+          const famUpdated = Number(freshState.familyUpdatedAt) || 0;
           if (
             (!remoteSleep || !Number(remoteSleep.startTime)) &&
             checkStartedAt >= syncedAt &&
-            (!famUpdated || famUpdated >= syncedAt - 2000)
+            (!famUpdated || famUpdated >= serverSyncRef - 2000)
           ) {
             this.clearActiveSleep(true);
             wx.showToast({ title: '其他家人已结束并保存本次睡眠', icon: 'none' });
-            this.loadWorkbench();
+            this.loadWorkbench({ force: true });
             return;
           }
         }
@@ -2466,11 +2636,12 @@ Page({
           creatorRole: cur.creatorRole || this.data.currentRole || '家人',
           startedLocallyAt: Date.now(),
           cloudSynced: false,
-          syncedAt: 0
+          syncedAt: 0,
+          remoteUpdatedAt: 0
         };
         this.saveActiveSleep(payload);
         this.syncActiveSleepTimer();
-        this.pushActiveSleepToCloud(payload);
+        this.pushActiveSleepToCloud(payload, 0);
         wx.showToast({ title: `入睡时间已改为 ${formatTime(nextStart)}`, icon: 'none' });
       }
     });

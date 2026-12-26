@@ -19,6 +19,7 @@ let _lastMutationAt = 0;
 const READ_ONLY_CLOUD_ACTIONS = new Set([
   'bootstrap',
   'getHomeWorkbench',
+  'getActiveSleep',
   'listRecords',
   'listPlans',
   'listTodos',
@@ -1253,6 +1254,55 @@ async function setSickDismissedAt(ts) {
   return { synced: true, sickDismissedAt: val };
 }
 
+async function getActiveSleep() {
+  if (isCloudMode()) {
+    try {
+      const res = await callCloud('getActiveSleep');
+      _usingOfflineSnapshot = false;
+      const hasRemoteField = Boolean(res && res.hasRemoteField);
+      const activeSleep = hasRemoteField ? res.activeSleep : null;
+      if (hasRemoteField) {
+        patchSnapshotActiveSleep(activeSleep);
+      }
+      return {
+        familyId: (res && res.familyId) || '',
+        hasRemoteField,
+        activeSleep,
+        familyUpdatedAt: Number(res && res.familyUpdatedAt) || 0,
+        serverTime: Number(res && res.serverTime) || Date.now(),
+        fromSnapshot: false
+      };
+    } catch (err) {
+      const msg = String((err && err.message) || '');
+      if (/未知操作/.test(msg)) {
+        const ctx = await bootstrap();
+        const family = ctx && ctx.family;
+        const hasRemoteField = Boolean(family && Object.prototype.hasOwnProperty.call(family, 'activeSleep'));
+        return {
+          familyId: (family && family._id) || '',
+          hasRemoteField,
+          activeSleep: hasRemoteField ? family.activeSleep : null,
+          familyUpdatedAt: Number(family && family.updatedAt) || 0,
+          serverTime: Date.now(),
+          fromSnapshot: isOfflineSnapshot()
+        };
+      }
+      throw err;
+    }
+  }
+  const db = readLocalDb();
+  const family = db && db.family;
+  const hasRemoteField = Boolean(family && Object.prototype.hasOwnProperty.call(family, 'activeSleep'));
+  return {
+    familyId: (family && family._id) || '',
+    hasRemoteField,
+    activeSleep: hasRemoteField ? family.activeSleep : null,
+    familyUpdatedAt: Number(family && family.updatedAt) || 0,
+    serverTime: Date.now(),
+    fromSnapshot: false
+  };
+}
+
 async function setActiveSleep(activeSleep) {
   const normalized =
     activeSleep && Number(activeSleep.startTime) > 0
@@ -1953,6 +2003,7 @@ module.exports = {
   leaveFamily,
   regenerateInviteCode,
   setSickDismissedAt,
+  getActiveSleep,
   setActiveSleep,
   listRecords,
   addRecord,
