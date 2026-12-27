@@ -447,6 +447,74 @@ function checkCoreUtils() {
   assert(familyApiSrc.includes('仅家庭创建者可重置邀请码'), '云函数 regenerateInviteCode 应校验创建者权限');
   assert(!/updateBaby[\s\S]{0,600}2025-05-01/.test(familyApiSrc), '云函数 updateBaby 不应硬编码 2025-05-01');
 
+  // 家庭页 P2 核心回归：过敏详情格式化、2000+ 截断兜底与云端精确记录聚合、长辈模式样式适配
+  const { formatAllergyDetailItems } = require('../miniprogram/utils/diet');
+  const allergySumDetail = buildAllergySummary(
+    [
+      {
+        _id: 'rec_diet_1',
+        type: 'diet',
+        recordTime: nowForStats - 3600000,
+        payload: { food: '鸡蛋', allergyNote: '下巴起红点' }
+      },
+      {
+        _id: 'rec_fruit_1',
+        type: 'fruit',
+        recordTime: nowForStats - 86400000 * 5,
+        payload: { fruitName: '芒果', reaction: '需观察过敏', note: '嘴角微红' }
+      }
+    ],
+    '花生（轻微）',
+    nowForStats
+  );
+  const allergyDetailList = formatAllergyDetailItems(allergySumDetail);
+  assert.strictEqual(allergyDetailList.length, 3, '过敏详情应汇总辅食、水果和档案 3 项');
+  const eggDetail = allergyDetailList.find((it) => it.name === '鸡蛋');
+  assert(eggDetail && eggDetail.source === 'diet' && eggDetail.canJumpRecord && eggDetail.isRecent2Days);
+  const peanutDetail = allergyDetailList.find((it) => it.name === '花生');
+  assert(peanutDetail && peanutDetail.source === 'profile' && !peanutDetail.canJumpRecord);
+
+  const { formatTotalRecordsDisplay } = require('../miniprogram/utils/analytics');
+  const cappedDisplay = formatTotalRecordsDisplay(2000, { isCloudMode: true, recordsLimit: 2000 });
+  assert.strictEqual(cappedDisplay.text, '2000+', '云端未聚合且达到 2000 条上限时应展示 2000+');
+  assert.strictEqual(cappedDisplay.isTruncated, true);
+  const exactDisplay = formatTotalRecordsDisplay(2000, {
+    isCloudMode: true,
+    recordsLimit: 2000,
+    serverStats: { totalRecords: 3456, byOpenId: {}, exact: true }
+  });
+  assert.strictEqual(exactDisplay.text, '3456', '云端返回精确聚合统计时应展示真实总数');
+  assert.strictEqual(exactDisplay.isTruncated, false);
+  const exactMemberStats = computeMemberRecordStats(
+    [
+      { _id: 'm1', openId: 'oid_a', role: '妈妈' },
+      { _id: 'm2', openId: 'oid_b', role: '爸爸' }
+    ],
+    [],
+    {
+      selfId: 'm1',
+      isCloudMode: true,
+      serverStats: {
+        totalRecords: 3456,
+        byOpenId: {
+          oid_a: { totalCount: 2500, weekCount: 18 },
+          oid_b: { totalCount: 956, weekCount: 6 }
+        },
+        exact: true
+      }
+    }
+  );
+  assert.strictEqual(exactMemberStats[0].totalCount, 2500, '成员累计应优先使用云端精确统计突破 2000 上限');
+  assert.strictEqual(exactMemberStats[0].weekCount, 18);
+  assert.strictEqual(exactMemberStats[1].totalCount, 956);
+  assert.strictEqual(typeof storage.getFamilyRecordStats, 'function');
+  assert(familyApiSrc.includes("case 'getFamilyRecordStats'"), '云函数应提供 getFamilyRecordStats 精确聚合接口');
+
+  const familyWxssSrc = fs.readFileSync(path.join(ROOT, 'miniprogram/pages/family/family.wxss'), 'utf8');
+  assert(familyWxssSrc.includes('.elder-mode .modal-avatar-title'), '长辈模式应适配 modal-avatar-title');
+  assert(familyWxssSrc.includes('.elder-mode .import-textarea'), '长辈模式应适配 import-textarea');
+  assert(familyWxssSrc.includes('.elder-mode .empty-family-title'), '长辈模式应适配 empty-family-title');
+
   // Open-Meteo 署名与防误提交敏感校验逻辑回归检查
   const weatherSrc = fs.readFileSync(path.join(ROOT, 'miniprogram/utils/weather.js'), 'utf8');
   assert(weatherSrc.includes('实时天气 · Open-Meteo'), 'weather.js 应保留 Open-Meteo 数据来源署名');

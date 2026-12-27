@@ -58,30 +58,33 @@
       </view>
     </view>
 
-    <!-- 过敏/忌口醒目高亮提示（自动汇总档案与辅食/水果过敏记录，已过滤“无/暂无”） -->
-    <view wx:if="{{allergySummaryText}}" class="allergy-alert-box">
-      <text class="allergy-alert-title">⚠️ 过敏食材汇总与忌口{{allergyCount > 0 ? '（' + allergyCount + '项）' : ''}}</text>
+    <!-- 过敏/忌口醒目高亮提示（自动汇总档案与辅食/水果过敏记录，已过滤“无/暂无”，点击可看明细） -->
+    <view wx:if="{{allergySummaryText}}" class="allergy-alert-box" bindtap="openAllergyModal">
+      <view class="allergy-alert-head">
+        <text class="allergy-alert-title">⚠️ 过敏食材汇总与忌口{{allergyCount > 0 ? '（' + allergyCount + '项）' : ''}}</text>
+        <text class="allergy-alert-more">查看明细 ›</text>
+      </view>
       <text class="allergy-alert-val">{{allergySummaryText}}</text>
     </view>
 
-    <!-- 宝宝常用信息网格 -->
+    <!-- 宝宝常用信息网格（未填写项点击直接引导编辑，已填写医保号点击一键复制） -->
     <view class="profile-grid">
-      <view class="profile-item">
+      <view class="profile-item {{!baby.birthDate ? 'profile-item-empty' : ''}}" bindtap="openBabyEdit">
         <text class="profile-label">出生日期</text>
-        <text class="profile-val">{{baby.birthDate || '未设置'}}</text>
+        <text class="profile-val {{!baby.birthDate ? 'profile-val-empty' : ''}}">{{baby.birthDate || '未设置 · 去填写 ›'}}</text>
       </view>
-      <view class="profile-item">
+      <view class="profile-item {{!baby.bloodType ? 'profile-item-empty' : ''}}" bindtap="openBabyEdit">
         <text class="profile-label">血型</text>
-        <text class="profile-val">{{baby.bloodType || '未填写'}}</text>
+        <text class="profile-val {{!baby.bloodType ? 'profile-val-empty' : ''}}">{{baby.bloodType || '未填写 · 去填写 ›'}}</text>
       </view>
-      <view class="profile-item profile-item-full">
+      <view class="profile-item profile-item-full {{birthBodyText === '未填写' ? 'profile-item-empty' : ''}}" bindtap="openBabyEdit">
         <text class="profile-label-inline">出生体格</text>
-        <text class="profile-val-inline">{{birthBodyText}}</text>
+        <text class="profile-val-inline {{birthBodyText === '未填写' ? 'profile-val-empty' : ''}}">{{birthBodyText === '未填写' ? '未填写 · 去填写 ›' : birthBodyText}}</text>
       </view>
-      <view class="profile-item profile-item-full" bindtap="copyMedicalCardNo">
+      <view class="profile-item profile-item-full {{!baby.medicalCardNo ? 'profile-item-empty' : ''}}" bindtap="onMedicalCardTap">
         <text class="profile-label-inline">医保 / 接种证号</text>
         <view class="profile-card-right">
-          <text class="profile-val-inline">{{baby.medicalCardNo || '未填写'}}</text>
+          <text class="profile-val-inline {{!baby.medicalCardNo ? 'profile-val-empty' : ''}}">{{baby.medicalCardNo || '未填写 · 去填写 ›'}}</text>
           <text wx:if="{{baby.medicalCardNo}}" class="mini-copy-tag">复制</text>
         </view>
       </view>
@@ -140,7 +143,7 @@
     <view class="member-section">
       <view class="member-section-head">
         <text class="form-label" style="margin-bottom: 0;">已加入的家人（{{members.length}}人）</text>
-        <text class="card-subtitle">全家累计 {{totalRecordsCount}} 条记录</text>
+        <text class="card-subtitle">全家累计 {{totalRecordsText}} 条记录</text>
       </view>
       <view wx:for="{{members}}" wx:key="_id" class="member-row">
         <view class="member-left">
@@ -276,11 +279,11 @@
           <view class="form-row-2">
             <view class="form-item half">
               <text class="form-label">出生体重（kg）</text>
-              <input class="form-input" type="digit" placeholder="如 3.35" value="{{babyForm.birthWeightKg}}" data-field="birthWeightKg" bindinput="onBabyInput" />
+              <input class="form-input" type="digit" maxlength="6" placeholder="如 3.35" value="{{babyForm.birthWeightKg}}" data-field="birthWeightKg" bindinput="onBabyInput" />
             </view>
             <view class="form-item half">
               <text class="form-label">出生身长（cm）</text>
-              <input class="form-input" type="digit" placeholder="如 50.0" value="{{babyForm.birthHeightCm}}" data-field="birthHeightCm" bindinput="onBabyInput" />
+              <input class="form-input" type="digit" maxlength="6" placeholder="如 50.0" value="{{babyForm.birthHeightCm}}" data-field="birthHeightCm" bindinput="onBabyInput" />
             </view>
           </view>
           <view class="form-item">
@@ -439,6 +442,54 @@
 
     <view class="family-modal-footer" catchtouchmove="noop">
       <button class="btn-primary" bindtap="submitImportBackup">{{isCloudMode ? '确认合并导入' : '确认还原备份'}}</button>
+    </view>
+  </view>
+</view>
+
+<!-- 弹窗6：过敏食材与忌口明细 -->
+<view wx:if="{{showAllergyModal}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}">
+  <view class="family-modal-backdrop" catchtouchmove="noop" bindtap="closeAllergyModal"></view>
+  <view class="modal-sheet family-modal-sheet allergy-modal-sheet" catchtap="noop">
+    <view class="modal-header family-modal-header" catchtouchmove="noop">
+      <text class="modal-title">⚠️ 过敏食材与忌口明细</text>
+      <text class="modal-close" bindtap="closeAllergyModal">关闭</text>
+    </view>
+    <view class="family-modal-scroll-wrap">
+      <scroll-view scroll-y="{{true}}" class="family-modal-scroll">
+        <view class="family-modal-scroll-inner">
+          <view class="allergy-modal-tip">
+            <text class="card-subtitle">已自动汇总辅食、水果过敏记录及宝宝档案中的已知忌口，供照护与就医参考。</text>
+          </view>
+          <view class="allergy-detail-list">
+            <view wx:for="{{allergyItems}}" wx:key="key" class="allergy-detail-card">
+              <view class="allergy-detail-head">
+                <view class="allergy-detail-title-wrap">
+                  <text class="allergy-detail-name">{{item.name}}</text>
+                  <text wx:if="{{item.isRecent2Days}}" class="pill pill-red allergy-tag-pill">近48小时</text>
+                  <text class="pill {{item.source === 'profile' ? 'pill-warm' : 'pill-blue'}} allergy-tag-pill">{{item.sourceLabel}}</text>
+                </view>
+                <text wx:if="{{item.countText}}" class="allergy-detail-count">{{item.countText}}</text>
+              </view>
+              <text class="allergy-detail-note">{{item.latestNote}}</text>
+              <view class="allergy-detail-foot">
+                <text class="allergy-detail-date">{{item.dateLabel}}</text>
+                <text
+                  wx:if="{{item.canJumpRecord}}"
+                  class="allergy-detail-link"
+                  data-source="{{item.source}}"
+                  data-name="{{item.name}}"
+                  bindtap="onJumpAllergyRecord"
+                >查看记录 ›</text>
+                <text wx:else class="allergy-detail-link" bindtap="onEditAllergyFromModal">编辑忌口 ›</text>
+              </view>
+            </view>
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+    <view class="family-modal-footer allergy-modal-footer" catchtouchmove="noop">
+      <button class="btn-secondary allergy-edit-btn" bindtap="onEditAllergyFromModal">编辑档案忌口</button>
+      <button class="btn-primary allergy-ok-btn" bindtap="closeAllergyModal">知道了</button>
     </view>
   </view>
 </view>

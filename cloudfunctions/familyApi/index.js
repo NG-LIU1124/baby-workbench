@@ -627,6 +627,41 @@ exports.main = async (event) => {
         return { ok: true, data: all };
       }
 
+      case 'getFamilyRecordStats': {
+        const member = await requireMembership(OPENID);
+        const familyId = member.familyId;
+        const _ = db.command;
+        const weekAgo = Date.now() - 7 * 86400000;
+        const [totalRes, membersRes] = await Promise.all([
+          db.collection('mm_records').where({ familyId }).count(),
+          db.collection('mm_members').where({ familyId }).limit(100).get()
+        ]);
+        const totalRecords = Number(totalRes && totalRes.total) || 0;
+        const members = (membersRes && membersRes.data) || [];
+        const byOpenId = {};
+        const openIds = Array.from(
+          new Set(members.map((m) => String((m && (m.openId || m.openid)) || '').trim()).filter(Boolean))
+        );
+        await runInChunks(openIds, 5, async (oid) => {
+          const [allCnt, weekCnt] = await Promise.all([
+            db.collection('mm_records').where({ familyId, creatorOpenId: oid }).count(),
+            db.collection('mm_records').where({ familyId, creatorOpenId: oid, recordTime: _.gte(weekAgo) }).count()
+          ]);
+          byOpenId[oid] = {
+            totalCount: Number(allCnt && allCnt.total) || 0,
+            weekCount: Number(weekCnt && weekCnt.total) || 0
+          };
+        });
+        return {
+          ok: true,
+          data: {
+            totalRecords,
+            byOpenId,
+            exact: true
+          }
+        };
+      }
+
       case 'addRecord': {
         const member = await requireMembership(OPENID);
         const now = Date.now();

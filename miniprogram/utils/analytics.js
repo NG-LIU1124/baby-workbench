@@ -1772,6 +1772,27 @@ function formatMemberDisplayName(role, nickname) {
 /**
  * 计算家庭成员的累计与近 7 天记录数（优先按 openId / creatorOpenId 精确归属，无 openId 时回退按 role）
  */
+function formatTotalRecordsDisplay(recordsLength, options) {
+  const opts = options && typeof options === 'object' ? options : {};
+  const limit = Math.max(1, Number(opts.recordsLimit) || 2000);
+  const serverStats = opts.serverStats;
+  if (serverStats && serverStats.exact && Number.isFinite(Number(serverStats.totalRecords))) {
+    const exactCount = Math.max(0, Number(serverStats.totalRecords));
+    return {
+      count: exactCount,
+      text: String(exactCount),
+      isTruncated: false
+    };
+  }
+  const len = Math.max(0, Number(recordsLength) || 0);
+  const isTruncated = Boolean(opts.isCloudMode && len >= limit);
+  return {
+    count: len,
+    text: isTruncated ? `${limit}+` : String(len),
+    isTruncated
+  };
+}
+
 function computeMemberRecordStats(members, records, options) {
   const opts = options && typeof options === 'object' ? options : {};
   const now = opts.nowTs != null ? opts.nowTs : Date.now();
@@ -1780,6 +1801,16 @@ function computeMemberRecordStats(members, records, options) {
   const currentRole = opts.currentRole || '妈妈';
   const creatorOpenId = String(opts.creatorOpenId || '').trim();
   const list = Array.isArray(members) ? members : [];
+  const serverStats = opts.serverStats && opts.serverStats.exact ? opts.serverStats : null;
+  const serverByOid =
+    serverStats && serverStats.byOpenId && typeof serverStats.byOpenId === 'object'
+      ? serverStats.byOpenId
+      : null;
+  const serverHasOidCounts = Boolean(
+    serverByOid &&
+      (Number(serverStats.totalRecords) === 0 ||
+        Object.keys(serverByOid).some((k) => Number(serverByOid[k] && serverByOid[k].totalCount) > 0))
+  );
 
   const openidTotalMap = {};
   const openidWeekMap = {};
@@ -1812,9 +1843,22 @@ function computeMemberRecordStats(members, records, options) {
 
   return list.map((m) => {
     const memberOid = (m && (m.openId || m.openid)) || '';
+    const useServerOid = Boolean(
+      serverHasOidCounts && memberOid && Object.prototype.hasOwnProperty.call(serverByOid, memberOid)
+    );
     const useOid = Boolean(hasAnyOpenid && memberOid);
     const role = (m && m.role) || '家人';
     const nickname = String((m && m.nickname) || '').trim();
+    const totalCount = useServerOid
+      ? Math.max(0, Number(serverByOid[memberOid].totalCount) || 0)
+      : useOid
+        ? openidTotalMap[memberOid] || 0
+        : roleTotalMap[role] || 0;
+    const weekCount = useServerOid
+      ? Math.max(0, Number(serverByOid[memberOid].weekCount) || 0)
+      : useOid
+        ? openidWeekMap[memberOid] || 0
+        : roleWeekMap[role] || 0;
     return {
       ...m,
       role,
@@ -1823,8 +1867,8 @@ function computeMemberRecordStats(members, records, options) {
       isMe: Boolean((selfId && m && m._id === selfId) || (!selfId && m && m.role === currentRole)),
       isCreator: Boolean(resolvedCreatorOid && memberOid && memberOid === resolvedCreatorOid),
       joinedText: m && m.joinedAt ? formatDate(m.joinedAt) : '',
-      totalCount: useOid ? (openidTotalMap[memberOid] || 0) : (roleTotalMap[role] || 0),
-      weekCount: useOid ? (openidWeekMap[memberOid] || 0) : (roleWeekMap[role] || 0)
+      totalCount,
+      weekCount
     };
   });
 }
@@ -1838,6 +1882,7 @@ module.exports = {
   inferSleepType,
   reconcileActiveSleepState,
   formatMemberDisplayName,
+  formatTotalRecordsDisplay,
   computeMemberRecordStats,
   summarizeSleepRhythm,
   analyzeRoutineRhythm

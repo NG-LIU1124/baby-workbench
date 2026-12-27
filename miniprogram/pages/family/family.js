@@ -2,14 +2,19 @@ const config = require('../../config');
 const storage = require('../../services/storage');
 const { calcBabyAge, formatDate } = require('../../utils/date');
 const { computeStandardPlanRecalcUpdates } = require('../../utils/schedule');
-const { computeMemberRecordStats, formatMemberDisplayName } = require('../../utils/analytics');
-const { buildAllergySummary } = require('../../utils/diet');
+const {
+  computeMemberRecordStats,
+  formatMemberDisplayName,
+  formatTotalRecordsDisplay
+} = require('../../utils/analytics');
+const { buildAllergySummary, formatAllergyDetailItems } = require('../../utils/diet');
 const { buildHandoverSummary } = require('../../utils/handover');
 const { normalizeInviteCode, isValidInviteCodeFormat } = require('../../utils/inviteCode');
 
 const app = getApp();
 const HOME_LAYOUT_STORAGE_KEY = 'mm_home_layout_v1';
 const BLOOD_TYPES = ['未知', 'A型', 'B型', 'AB型', 'O型'];
+const RECORD_FETCH_LIMIT = 2000;
 
 function getEmptyBaby() {
   return {
@@ -76,7 +81,13 @@ function isCloudFileId(url) {
 
 function hasAnyOpenModal(d) {
   return Boolean(
-    d && (d.showBabyModal || d.showJoinModal || d.showImportModal || d.showRoleModal || d.showHandoverModal)
+    d &&
+      (d.showBabyModal ||
+        d.showJoinModal ||
+        d.showImportModal ||
+        d.showRoleModal ||
+        d.showHandoverModal ||
+        d.showAllergyModal)
   );
 }
 
@@ -104,8 +115,12 @@ Page({
     currentIdentityText: '妈妈',
     members: [],
     totalRecordsCount: 0,
+    totalRecordsText: '0',
+    isRecordsStatsTruncated: false,
     allergySummaryText: '',
     allergyCount: 0,
+    allergyItems: [],
+    showAllergyModal: false,
 
     showBabyModal: false,
     babyForm: {
@@ -184,6 +199,11 @@ Page({
     this._records = [];
     this._plans = [];
     this._todos = [];
+    this._serverRecordStats = null;
+    this._babyFormSnapshot = '';
+    this._roleFormSnapshot = '';
+    this._joinFormSnapshot = '';
+    this._handoverInitialText = '';
     this._hasRenderedFamily = false;
     this._lastCloudLoadAt = 0;
     this._resolvedAvatarSource = '';
@@ -212,11 +232,15 @@ Page({
       currentIdentityText: '妈妈',
       members: [],
       totalRecordsCount: 0,
+      totalRecordsText: '0',
+      isRecordsStatsTruncated: false,
       allergySummaryText: '',
       allergyCount: 0,
+      allergyItems: [],
       showBabyModal: false,
       showRoleModal: false,
-      showHandoverModal: false
+      showHandoverModal: false,
+      showAllergyModal: false
     });
   },
 
@@ -299,19 +323,31 @@ Page({
     const selfId = ctx.member && ctx.member._id;
     const creatorOpenId = (ctx.family && ctx.family.createdBy) || '';
 
+    const effectiveServerStats = opts.serverStats !== undefined ? opts.serverStats : null;
+    if (opts.serverStats !== undefined) {
+      this._serverRecordStats = opts.serverStats;
+    }
+
     const members = computeMemberRecordStats(ctx.members || [], this._records, {
       selfId,
       currentRole,
       creatorOpenId,
-      isCloudMode: isCloud
+      isCloudMode: isCloud,
+      serverStats: effectiveServerStats
     });
     const isCreator = Boolean(isCloud && members.some((m) => m.isMe && m.isCreator));
+    const totalDisplay = formatTotalRecordsDisplay(this._records.length, {
+      isCloudMode: isCloud,
+      serverStats: effectiveServerStats,
+      recordsLimit: RECORD_FETCH_LIMIT
+    });
 
     const bodyParts = [];
     if (baby.birthWeightKg) bodyParts.push(`${baby.birthWeightKg}kg`);
     if (baby.birthHeightCm) bodyParts.push(`${baby.birthHeightCm}cm`);
     const birthBodyText = bodyParts.length > 0 ? bodyParts.join(' / ') : '未填写';
     const allergySum = buildAllergySummary(this._records, baby.allergies, Date.now());
+    const allergyItems = formatAllergyDetailItems(allergySum);
 
     this.syncAvatarDisplay(baby.avatar);
 
@@ -331,9 +367,12 @@ Page({
       currentNickname,
       currentIdentityText,
       members,
-      totalRecordsCount: this._records.length,
+      totalRecordsCount: totalDisplay.count,
+      totalRecordsText: totalDisplay.text,
+      isRecordsStatsTruncated: totalDisplay.isTruncated,
       allergySummaryText: allergySum.summaryNamesText || '',
-      allergyCount: allergySum.totalCount
+      allergyCount: allergySum.totalCount,
+      allergyItems
     });
   },
 
@@ -407,11 +446,14 @@ Page({
     this._loadSeq = seq;
 
     try {
-      const [ctx, records, plans, todos] = await Promise.all([
+      const [ctx, records, plans, todos, serverStats] = await Promise.all([
         storage.bootstrap(),
         storage.listRecords().catch(() => []),
         storage.listPlans().catch(() => []),
-        storage.listTodos().catch(() => [])
+        storage.listTodos().catch(() => []),
+        isCloud && storage.getFamilyRecordStats
+          ? storage.getFamilyRecordStats().catch(() => null)
+          : Promise.resolve(null)
       ]);
       if (seq !== this._loadSeq) return;
 
@@ -428,7 +470,8 @@ Page({
       }
       this.applyFamilyData(ctx, records, plans, todos, {
         isCloud,
-        isOfflineSnapshot: fromOffline
+        isOfflineSnapshot: fromOffline,
+        serverStats: fromOffline ? null : serverStats
       });
     } catch (err) {
       if (seq !== this._loadSeq) return;
@@ -456,6 +499,15 @@ Page({
     });
   },
 
+  onMedicalCardTap() {
+    const no = this.data.baby && this.data.baby.medicalCardNo;
+    if (!no) {
+      this.openBabyEdit();
+      return;
+    }
+    this.copyMedicalCardNo();
+  },
+
   copyMedicalCardNo() {
     const no = this.data.baby && this.data.baby.medicalCardNo;
     if (!no) return;
@@ -466,6 +518,53 @@ Page({
       },
       fail: () => {
         wx.showToast({ title: '复制失败，请稍后重试', icon: 'none' });
+      }
+    });
+  },
+
+  openAllergyModal() {
+    if (!this.data.allergyItems || this.data.allergyItems.length === 0) return;
+    this.setData({ showAllergyModal: true });
+  },
+
+  closeAllergyModal() {
+    this.setData({ showAllergyModal: false });
+  },
+
+  onJumpAllergyRecord(e) {
+    const source = (e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.source) || 'diet';
+    const name = (e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.name) || '';
+    this.setData({ showAllergyModal: false });
+    const params = [`category=${encodeURIComponent(source)}`];
+    if (name) {
+      params.push(`keyword=${encodeURIComponent(name)}`);
+    }
+    wx.navigateTo({
+      url: `/pages/history/history?${params.join('&')}`
+    });
+  },
+
+  onEditAllergyFromModal() {
+    this.setData({ showAllergyModal: false });
+    this.openBabyEdit();
+  },
+
+  confirmDiscardIfDirty(isDirty, opts, onDiscard) {
+    if (!isDirty) {
+      onDiscard();
+      return;
+    }
+    const cfg = opts && typeof opts === 'object' ? opts : {};
+    wx.showModal({
+      title: cfg.title || '放弃未保存的修改？',
+      content: cfg.content || '当前表单尚有未保存的修改，关闭后已填内容将会丢失。',
+      confirmText: cfg.confirmText || '放弃修改',
+      confirmColor: '#D64545',
+      cancelText: cfg.cancelText || '继续编辑',
+      success: (res) => {
+        if (res.confirm) {
+          onDiscard();
+        }
       }
     });
   },
@@ -693,19 +792,34 @@ Page({
   },
 
   openRoleModal() {
+    const initialRoleForm = {
+      role: this.data.currentRole || '妈妈',
+      nickname: this.data.currentNickname || ''
+    };
+    this._roleFormSnapshot = JSON.stringify(initialRoleForm);
     this.setData({
       showRoleModal: true,
       roleSaving: false,
-      roleForm: {
-        role: this.data.currentRole || '妈妈',
-        nickname: this.data.currentNickname || ''
-      }
+      roleForm: initialRoleForm
     });
   },
 
   closeRoleModal() {
     if (this._roleUpdating) return;
-    this.setData({ showRoleModal: false });
+    const dirty = Boolean(
+      this._roleFormSnapshot && JSON.stringify(this.data.roleForm) !== this._roleFormSnapshot
+    );
+    this.confirmDiscardIfDirty(
+      dirty,
+      {
+        title: '放弃未保存的身份修改？',
+        content: '关闭后本次选择的身份或备注称呼不会生效。'
+      },
+      () => {
+        this._roleFormSnapshot = '';
+        this.setData({ showRoleModal: false });
+      }
+    );
   },
 
   onRoleModalPick(e) {
@@ -735,6 +849,7 @@ Page({
     try {
       await storage.updateMemberRole(nextRole, nextNickname);
       wx.hideLoading();
+      this._roleFormSnapshot = '';
       this.setData({ showRoleModal: false });
       const displayName = formatMemberDisplayName(nextRole, nextNickname);
       wx.showToast({ title: `已更新为${displayName}`, icon: 'success' });
@@ -774,20 +889,23 @@ Page({
         ? this.data.avatarDisplayUrl || ''
         : rawAvatar;
 
+    const initialBabyForm = {
+      name: b.name || '',
+      gender: b.gender || 'boy',
+      birthDate: b.birthDate || '',
+      allergies: b.allergies || '',
+      avatar: rawAvatar,
+      bloodType: b.bloodType || '未知',
+      birthWeightKg: b.birthWeightKg || '',
+      birthHeightCm: b.birthHeightCm || '',
+      medicalCardNo: b.medicalCardNo || ''
+    };
+    this._babyFormSnapshot = JSON.stringify(initialBabyForm);
+
     this.setData({
       showBabyModal: true,
       babyFormAvatarUrl: immediateAvatarUrl,
-      babyForm: {
-        name: b.name || '',
-        gender: b.gender || 'boy',
-        birthDate: b.birthDate || '',
-        allergies: b.allergies || '',
-        avatar: rawAvatar,
-        bloodType: b.bloodType || '未知',
-        birthWeightKg: b.birthWeightKg || '',
-        birthHeightCm: b.birthHeightCm || '',
-        medicalCardNo: b.medicalCardNo || ''
-      }
+      babyForm: initialBabyForm
     });
 
     if (isCloudFileId(rawAvatar) && !immediateAvatarUrl && storage.resolveSingleFileUrl) {
@@ -806,7 +924,20 @@ Page({
   },
 
   closeBabyEdit() {
-    this.setData({ showBabyModal: false });
+    const dirty = Boolean(
+      this._babyFormSnapshot && JSON.stringify(this.data.babyForm) !== this._babyFormSnapshot
+    );
+    this.confirmDiscardIfDirty(
+      dirty,
+      {
+        title: '放弃未保存的修改？',
+        content: '宝宝资料尚有未保存的修改，关闭后已填内容将会丢失。'
+      },
+      () => {
+        this._babyFormSnapshot = '';
+        this.setData({ showBabyModal: false });
+      }
+    );
   },
 
   onBabyInput(e) {
@@ -859,6 +990,7 @@ Page({
         medicalCardNo: String(f.medicalCardNo || '').trim()
       });
       wx.hideLoading();
+      this._babyFormSnapshot = '';
       this.setData({ showBabyModal: false });
       wx.showToast({ title: '宝宝档案已更新', icon: 'success' });
 
@@ -918,14 +1050,31 @@ Page({
     if (pendingCode && app && app.globalData) {
       app.globalData.pendingInviteCode = '';
     }
+    const initialJoinForm = { inviteCode: pendingCode, role: this.data.currentRole || '爸爸' };
+    this._joinFormSnapshot = JSON.stringify(initialJoinForm);
     this.setData({
       showJoinModal: true,
-      joinForm: { inviteCode: pendingCode, role: this.data.currentRole || '爸爸' }
+      joinForm: initialJoinForm
     });
   },
 
   closeJoinModal() {
-    this.setData({ showJoinModal: false });
+    const dirty = Boolean(
+      this._joinFormSnapshot && JSON.stringify(this.data.joinForm) !== this._joinFormSnapshot
+    );
+    this.confirmDiscardIfDirty(
+      dirty,
+      {
+        title: '放弃加入家庭？',
+        content: '关闭后已输入的邀请码内容将被清空。',
+        confirmText: '确定关闭',
+        cancelText: '继续填写'
+      },
+      () => {
+        this._joinFormSnapshot = '';
+        this.setData({ showJoinModal: false });
+      }
+    );
   },
 
   onJoinInput(e) {
@@ -972,6 +1121,7 @@ Page({
       }
       this._resolvedAvatarSource = '';
       this._hasRenderedFamily = false;
+      this._joinFormSnapshot = '';
       wx.hideLoading();
       this.setData({ showJoinModal: false, avatarDisplayUrl: '' });
       wx.showToast({ title: '已加入新家庭', icon: 'success' });
@@ -997,6 +1147,7 @@ Page({
 
   copyHandoverSummary() {
     const text = this.generateHandoverText();
+    this._handoverInitialText = text;
     this.setData({
       showHandoverModal: true,
       handoverText: text
@@ -1004,7 +1155,24 @@ Page({
   },
 
   closeHandoverModal() {
-    this.setData({ showHandoverModal: false });
+    const dirty = Boolean(
+      this._handoverInitialText !== undefined &&
+        this._handoverInitialText !== '' &&
+        this.data.handoverText !== this._handoverInitialText
+    );
+    this.confirmDiscardIfDirty(
+      dirty,
+      {
+        title: '放弃已编辑的交接卡？',
+        content: '关闭后您在交接卡中手动修改的文字将不会保留。',
+        confirmText: '确定关闭',
+        cancelText: '继续编辑'
+      },
+      () => {
+        this._handoverInitialText = '';
+        this.setData({ showHandoverModal: false });
+      }
+    );
   },
 
   onHandoverInput(e) {
@@ -1012,7 +1180,9 @@ Page({
   },
 
   resetHandoverText() {
-    this.setData({ handoverText: this.generateHandoverText() });
+    const text = this.generateHandoverText();
+    this._handoverInitialText = text;
+    this.setData({ handoverText: text });
     wx.showToast({ title: '已按最新记录重新生成', icon: 'none' });
   },
 
@@ -1025,6 +1195,7 @@ Page({
     wx.setClipboardData({
       data: text,
       success: () => {
+        this._handoverInitialText = '';
         this.setData({ showHandoverModal: false });
         wx.showToast({ title: '已复制带娃交接卡，可直接发微信', icon: 'none' });
       },
@@ -1109,13 +1280,25 @@ Page({
   },
 
   closeImportModal() {
-    this._importedFileData = null;
-    this.setData({
-      showImportModal: false,
-      importJsonText: '',
-      importFileName: '',
-      importFileSummary: ''
-    });
+    const dirty = Boolean(this._importedFileData || String(this.data.importJsonText || '').trim());
+    this.confirmDiscardIfDirty(
+      dirty,
+      {
+        title: '放弃当前导入内容？',
+        content: '关闭后已选择的备份文件或粘贴的文本将被清空。',
+        confirmText: '确定关闭',
+        cancelText: '继续导入'
+      },
+      () => {
+        this._importedFileData = null;
+        this.setData({
+          showImportModal: false,
+          importJsonText: '',
+          importFileName: '',
+          importFileSummary: ''
+        });
+      }
+    );
   },
 
   onImportJsonInput(e) {

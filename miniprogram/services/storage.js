@@ -1341,6 +1341,27 @@ async function setActiveSleep(activeSleep) {
   return { synced: true, activeSleep: normalized };
 }
 
+async function getFamilyRecordStats() {
+  if (isCloudMode()) {
+    try {
+      const res = await callCloud('getFamilyRecordStats');
+      if (res && res.exact && Number.isFinite(Number(res.totalRecords))) {
+        return res;
+      }
+      return null;
+    } catch (err) {
+      return null;
+    }
+  }
+  const db = readLocalDb();
+  const totalRecords = Array.isArray(db.records) ? db.records.length : 0;
+  return {
+    totalRecords,
+    byOpenId: {},
+    exact: true
+  };
+}
+
 async function listRecords(type, options) {
   const opts = options && typeof options === 'object' ? options : {};
   if (isCloudMode()) {
@@ -2102,6 +2123,7 @@ module.exports = {
   setSickDismissedAt,
   getActiveSleep,
   setActiveSleep,
+  getFamilyRecordStats,
   listRecords,
   addRecord,
   updateRecord,

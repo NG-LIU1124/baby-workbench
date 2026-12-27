@@ -64,6 +64,7 @@ Page({
       updates.rangeScrollIntoView = `range-${r}`;
     }
     if (options && options.role) updates.roleFilter = safeDecodeParam(options.role);
+    if (options && options.keyword) updates.keyword = safeDecodeParam(options.keyword);
     if (options && options.date) {
       updates.specificDate = safeDecodeParam(options.date);
       if (!options.range) {

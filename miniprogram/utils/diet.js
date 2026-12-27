@@ -370,6 +370,37 @@ function buildAllergySummary(records, babyAllergies, nowTs) {
 }
 
 /**
+ * 将过敏汇总条目格式化为便于详情弹窗展示的列表数据
+ */
+function formatAllergyDetailItems(summary) {
+  const list = Array.isArray(summary && summary.items) ? summary.items : Array.isArray(summary) ? summary : [];
+  const sourceLabelMap = {
+    diet: '辅食记录',
+    fruit: '水果记录',
+    profile: '档案填写'
+  };
+  return list.map((it, idx) => {
+    const source = (it && it.source) || 'profile';
+    const count = Number(it && it.count) || 0;
+    const latestDate = String((it && it.latestDate) || '').trim();
+    const canJumpRecord = source === 'diet' || source === 'fruit';
+    return {
+      key: `${it.name || 'item'}_${source}_${idx}`,
+      name: String((it && it.name) || '').trim(),
+      count,
+      countText: count > 0 ? `记录 ${count} 次` : '',
+      latestDate,
+      dateLabel: latestDate ? `最近记录：${latestDate}` : '来源于宝宝档案',
+      latestNote: String((it && it.latestNote) || '').trim() || '请密切观察并注意规避',
+      source,
+      sourceLabel: sourceLabelMap[source] || '宝宝档案',
+      isRecent2Days: Boolean(it && it.isRecent2Days),
+      canJumpRecord
+    };
+  });
+}
+
+/**
  * 统计今日五大类食材进食概览
  */
 function summarizeTodayDietGroups(dietRecords, nowTs) {
@@ -455,5 +486,6 @@ module.exports = {
   extractDietClassifiedItems,
   hasDietCategory,
   summarizeTodayDietGroups,
-  buildAllergySummary
+  buildAllergySummary,
+  formatAllergyDetailItems
 };
