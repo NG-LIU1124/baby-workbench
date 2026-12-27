@@ -8,13 +8,28 @@ const {
   isSameDay,
   formatRelativeDuration
 } = require('../../utils/date');
-const { getPlanCountdown, generateStandardPlans } = require('../../utils/schedule');
+const { getPlanCountdown, computeStandardPlanRecalcUpdates } = require('../../utils/schedule');
+const { computeMemberRecordStats } = require('../../utils/analytics');
 const { buildAllergySummary } = require('../../utils/diet');
 const { normalizeInviteCode, isValidInviteCodeFormat } = require('../../utils/inviteCode');
 
 const app = getApp();
 const HOME_LAYOUT_STORAGE_KEY = 'mm_home_layout_v1';
 const BLOOD_TYPES = ['未知', 'A型', 'B型', 'AB型', 'O型'];
+
+function getEmptyBaby() {
+  return {
+    name: '',
+    gender: 'boy',
+    birthDate: '',
+    allergies: '',
+    avatar: '',
+    bloodType: '',
+    birthWeightKg: '',
+    birthHeightCm: '',
+    medicalCardNo: ''
+  };
+}
 
 function isLeapYear(y) {
   return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
@@ -110,7 +125,9 @@ Page({
     joinForm: { inviteCode: '', role: '爸爸' },
 
     showImportModal: false,
-    importJsonText: ''
+    importJsonText: '',
+    importFileName: '',
+    importFileSummary: ''
   },
 
   onShow() {
@@ -130,6 +147,12 @@ Page({
   },
 
   onShareAppMessage() {
+    if (!this.data.hasFamily) {
+      return {
+        title: '宝宝成长工作台 · 一起记录宝宝的每日成长',
+        path: '/pages/home/home'
+      };
+    }
     const babyName = (this.data.baby && this.data.baby.name) || '宝宝';
     const code = this.data.inviteCode || '';
     return {
@@ -138,6 +161,36 @@ Page({
         : `邀请你一起记录「${babyName}」的每日成长`,
       path: code ? `/pages/home/home?inviteCode=${encodeURIComponent(code)}` : '/pages/home/home'
     };
+  },
+
+  resetFamilyState(isCloud) {
+    this._family = null;
+    this._records = [];
+    this._plans = [];
+    this._todos = [];
+    if (app && app.globalData) {
+      app.globalData.family = null;
+      app.globalData.member = null;
+      app.globalData.members = [];
+    }
+    this.setData({
+      isCloudMode: Boolean(isCloud),
+      hasFamily: false,
+      baby: getEmptyBaby(),
+      avatarDisplayUrl: '',
+      babyFormAvatarUrl: '',
+      ageText: '',
+      daysAliveText: '',
+      birthdayText: '',
+      birthBodyText: '未填写',
+      inviteCode: '',
+      currentRole: '妈妈',
+      members: [],
+      totalRecordsCount: 0,
+      allergySummaryText: '',
+      allergyCount: 0,
+      showBabyModal: false
+    });
   },
 
   onToggleElderMode(e) {
@@ -190,7 +243,7 @@ Page({
       this._todos = todos || [];
 
       if (!ctx || !ctx.family) {
-        this.setData({ isCloudMode: isCloud, hasFamily: false });
+        this.resetFamilyState(isCloud);
         return;
       }
       this._family = ctx.family;
@@ -204,38 +257,10 @@ Page({
       const currentRole = (ctx.member && ctx.member.role) || '妈妈';
       const selfId = ctx.member && ctx.member._id;
 
-      // 优先按 creatorOpenId 统计每位成员的累计与近 7 天记录数（无 openid 时回退到角色名）
-      const weekAgo = Date.now() - 7 * 86400000;
-      const openidTotalMap = {};
-      const openidWeekMap = {};
-      const roleTotalMap = {};
-      const roleWeekMap = {};
-      let hasAnyOpenid = false;
-      this._records.forEach((r) => {
-        const oid = r && r.creatorOpenId;
-        if (oid) {
-          hasAnyOpenid = true;
-          openidTotalMap[oid] = (openidTotalMap[oid] || 0) + 1;
-          if (r.recordTime >= weekAgo) {
-            openidWeekMap[oid] = (openidWeekMap[oid] || 0) + 1;
-          }
-        }
-        const role = (r && r.creatorRole) || '家人';
-        roleTotalMap[role] = (roleTotalMap[role] || 0) + 1;
-        if (r && r.recordTime >= weekAgo) {
-          roleWeekMap[role] = (roleWeekMap[role] || 0) + 1;
-        }
-      });
-
-      const members = (ctx.members || []).map((m) => {
-        const useOid = Boolean(hasAnyOpenid && m.openid);
-        return {
-          ...m,
-          isMe: Boolean((selfId && m._id === selfId) || (!selfId && m.role === currentRole)),
-          joinedText: m.joinedAt ? formatDate(m.joinedAt) : '',
-          totalCount: useOid ? (openidTotalMap[m.openid] || 0) : (roleTotalMap[m.role] || 0),
-          weekCount: useOid ? (openidWeekMap[m.openid] || 0) : (roleWeekMap[m.role] || 0)
-        };
+      // 优先按 creatorOpenId / member.openId 统计每位成员的累计与近 7 天记录数（无 openId 时回退到角色名）
+      const members = computeMemberRecordStats(ctx.members || [], this._records, {
+        selfId,
+        currentRole
       });
 
       const bodyParts = [];
@@ -426,6 +451,7 @@ Page({
         try {
           await storage.leaveFamily();
           wx.hideLoading();
+          this.resetFamilyState(true);
           wx.showToast({ title: '已退出当前家庭', icon: 'none' });
           await this.loadFamily();
         } catch (err) {
@@ -545,31 +571,23 @@ Page({
       wx.showToast({ title: '宝宝档案已更新', icon: 'success' });
 
       // 若修改了出生日期且存在待完成的标准疫苗/儿保计划，提示是否按新出生日期同步重算预约日
-      if (newBirthDate && oldBirthDate && newBirthDate !== oldBirthDate) {
-        const pendingStd = (this._plans || []).filter(
-          (p) => p.status !== 'done' && p.source === 'standard'
-        );
-        if (pendingStd.length > 0) {
+      if (newBirthDate && newBirthDate !== oldBirthDate) {
+        const pendingUpdates = computeStandardPlanRecalcUpdates(this._plans || [], newBirthDate);
+        if (pendingUpdates.length > 0) {
           wx.showModal({
             title: '同步更新疫苗/儿保日期？',
-            content: `检测到宝宝出生日期已变更为 ${newBirthDate}，是否同步按新日期重算 ${pendingStd.length} 项待接种疫苗与儿保体检的建议日期？`,
+            content: `检测到宝宝出生日期已变更为 ${newBirthDate}，是否同步按新日期重算 ${pendingUpdates.length} 项待接种疫苗与儿保体检的建议日期？`,
             confirmText: '同步重算',
             confirmColor: '#F28C5A',
             success: async (res) => {
               if (!res.confirm) return;
               wx.showLoading({ title: '正在重算...' });
               try {
-                const freshStd = generateStandardPlans(newBirthDate);
-                const freshMap = {};
-                freshStd.forEach((fp) => {
-                  freshMap[`${fp.category}_${fp.title}`] = fp.dueDate;
-                });
                 let updated = 0;
-                for (let i = 0; i < pendingStd.length; i += 1) {
-                  const p = pendingStd[i];
-                  const nextDue = freshMap[`${p.category}_${p.title}`];
-                  if (nextDue && nextDue !== p.dueDate) {
-                    await storage.updatePlan({ id: p._id, dueDate: nextDue });
+                for (let i = 0; i < pendingUpdates.length; i += 1) {
+                  const item = pendingUpdates[i];
+                  if (item.id && item.dueDate) {
+                    await storage.updatePlan({ id: item.id, dueDate: item.dueDate });
                     updated += 1;
                   }
                 }
@@ -834,15 +852,87 @@ Page({
   },
 
   openImportModal() {
-    this.setData({ showImportModal: true, importJsonText: '' });
+    this._importedFileData = null;
+    this.setData({
+      showImportModal: true,
+      importJsonText: '',
+      importFileName: '',
+      importFileSummary: ''
+    });
   },
 
   closeImportModal() {
-    this.setData({ showImportModal: false, importJsonText: '' });
+    this._importedFileData = null;
+    this.setData({
+      showImportModal: false,
+      importJsonText: '',
+      importFileName: '',
+      importFileSummary: ''
+    });
   },
 
   onImportJsonInput(e) {
+    if (this._importedFileData) {
+      this._importedFileData = null;
+      this.setData({
+        importJsonText: e.detail.value,
+        importFileName: '',
+        importFileSummary: ''
+      });
+      return;
+    }
     this.setData({ importJsonText: e.detail.value });
+  },
+
+  onChooseImportFile() {
+    if (typeof wx.chooseMessageFile !== 'function' || typeof wx.getFileSystemManager !== 'function') {
+      wx.showToast({ title: '当前环境不支持选文件，请使用粘贴导入', icon: 'none' });
+      return;
+    }
+    wx.chooseMessageFile({
+      count: 1,
+      type: 'file',
+      extension: ['json'],
+      success: (res) => {
+        const file = res && res.tempFiles && res.tempFiles[0];
+        if (!file || !file.path) return;
+        wx.showLoading({ title: '正在读取文件...' });
+        try {
+          const raw = wx.getFileSystemManager().readFileSync(file.path, 'utf8');
+          const cleaned = String(raw || '').replace(/^\uFEFF/, '').trim();
+          const parsed = JSON.parse(cleaned);
+          if (!parsed || typeof parsed !== 'object') {
+            throw new Error('备份内容格式无效');
+          }
+          const recCount = Array.isArray(parsed.records) ? parsed.records.length : 0;
+          const planCount = Array.isArray(parsed.plans) ? parsed.plans.length : 0;
+          const todoCount = Array.isArray(parsed.todos) ? parsed.todos.length : 0;
+          this._importedFileData = parsed;
+          this.setData({
+            importFileName: file.name || 'backup.json',
+            importFileSummary: `${recCount} 条记录 / ${planCount} 项计划 / ${todoCount} 条待办`,
+            importJsonText: ''
+          });
+          wx.hideLoading();
+          wx.showToast({ title: '备份文件解析成功', icon: 'success' });
+        } catch (err) {
+          wx.hideLoading();
+          this._importedFileData = null;
+          this.setData({ importFileName: '', importFileSummary: '' });
+          wx.showToast({ title: '文件读取或 JSON 解析失败，请确认文件完整', icon: 'none' });
+        }
+      },
+      fail: (err) => {
+        const msg = String((err && err.errMsg) || '');
+        if (/cancel/i.test(msg)) return;
+        wx.showToast({ title: '选择文件失败，可尝试剪贴板粘贴', icon: 'none' });
+      }
+    });
+  },
+
+  onClearImportFile() {
+    this._importedFileData = null;
+    this.setData({ importFileName: '', importFileSummary: '' });
   },
 
   onPasteImportJson() {
@@ -853,31 +943,43 @@ Page({
         if (!text) {
           return wx.showToast({ title: '剪贴板暂无内容', icon: 'none' });
         }
-        this.setData({ importJsonText: text });
+        this._importedFileData = null;
+        this.setData({
+          importJsonText: text,
+          importFileName: '',
+          importFileSummary: ''
+        });
         wx.showToast({ title: '已读取剪贴板内容', icon: 'none' });
       }
     });
   },
 
   async submitImportBackup() {
-    const raw = String(this.data.importJsonText || '').trim();
-    if (!raw) {
-      return wx.showToast({ title: '请先粘贴 JSON 备份内容', icon: 'none' });
+    let parsed = this._importedFileData || null;
+    if (!parsed) {
+      const raw = String(this.data.importJsonText || '').replace(/^\uFEFF/, '').trim();
+      if (!raw) {
+        return wx.showToast({ title: '请先选择 .json 文件或粘贴备份内容', icon: 'none' });
+      }
+      try {
+        parsed = JSON.parse(raw);
+      } catch (e) {
+        return wx.showToast({ title: 'JSON 格式不正确，请检查是否粘贴完整', icon: 'none' });
+      }
     }
-    let parsed = null;
-    try {
-      parsed = JSON.parse(raw);
-    } catch (e) {
-      return wx.showToast({ title: 'JSON 格式不正确，请检查是否粘贴完整', icon: 'none' });
+    if (!parsed || typeof parsed !== 'object') {
+      return wx.showToast({ title: '备份格式无效，请重新选择或粘贴', icon: 'none' });
     }
-    const recCount = Array.isArray(parsed && parsed.records) ? parsed.records.length : 0;
+    const recCount = Array.isArray(parsed.records) ? parsed.records.length : 0;
+    const planCount = Array.isArray(parsed.plans) ? parsed.plans.length : 0;
+    const todoCount = Array.isArray(parsed.todos) ? parsed.todos.length : 0;
     const isCloud = this.data.isCloudMode;
     const confirmed = await new Promise((resolve) => {
       wx.showModal({
         title: isCloud ? '合并导入备份到云端家庭？' : '确认覆盖还原备份？',
         content: isCloud
-          ? `即将把约 ${recCount} 条记录、计划与待办安全合并到当前云端家庭（自动去重，不会删除现有云端数据），确定继续吗？`
-          : `即将导入约 ${recCount} 条成长记录并覆盖当前本机数据，操作不可撤销，确定继续吗？`,
+          ? `即将把 ${recCount} 条记录、${planCount} 项计划与 ${todoCount} 条待办安全合并到当前云端家庭（自动去重，不会删除现有云端数据），确定继续吗？`
+          : `即将导入 ${recCount} 条成长记录、${planCount} 项计划与 ${todoCount} 条待办并覆盖当前本机数据，操作不可撤销，确定继续吗？`,
         confirmText: isCloud ? '开始合并导入' : '确认覆盖',
         confirmColor: isCloud ? '#F28C5A' : '#D64545',
         success: (res) => resolve(Boolean(res.confirm)),
@@ -886,24 +988,49 @@ Page({
     });
     if (!confirmed) return;
 
-    wx.showLoading({ title: isCloud ? '正在云端合并导入...' : '正在恢复...' });
+    wx.showLoading({ title: isCloud ? '正在云端合并导入...' : '正在恢复...', mask: true });
     try {
       const stat = isCloud
-        ? await storage.importCloudBackup(parsed)
+        ? await storage.importCloudBackup(parsed, {
+            onProgress: ({ batchIndex, totalBatches }) => {
+              if (totalBatches > 1) {
+                wx.showLoading({
+                  title: `合并导入 ${batchIndex}/${totalBatches}...`,
+                  mask: true
+                });
+              }
+            }
+          })
         : storage.importLocalBackup(parsed);
       wx.hideLoading();
-      this.setData({ showImportModal: false, importJsonText: '' });
+      this._importedFileData = null;
+      this.setData({
+        showImportModal: false,
+        importJsonText: '',
+        importFileName: '',
+        importFileSummary: ''
+      });
+      const recAdded =
+        stat && stat.recordsCount != null ? stat.recordsCount : (stat && stat.recordsInserted) || 0;
+      const planAdded =
+        stat && stat.plansCount != null ? stat.plansCount : (stat && stat.plansInserted) || 0;
+      const todoAdded =
+        stat && stat.todosCount != null ? stat.todosCount : (stat && stat.todosInserted) || 0;
       wx.showModal({
         title: isCloud ? '云端合并导入成功' : '备份恢复成功',
         content: isCloud
-          ? `已新增合并 ${stat.recordsInserted || 0} 条记录、${stat.plansInserted || 0} 项计划、${stat.todosInserted || 0} 条待办（已自动跳过重复项）。`
-          : `已还原 ${stat.recordsCount} 条成长记录、${stat.plansCount} 项疫苗/儿保计划、${stat.todosCount} 条家庭待办。`,
+          ? `已新增合并 ${recAdded} 条记录、${planAdded} 项计划、${todoAdded} 条待办（已自动跳过重复项）。`
+          : `已还原 ${recAdded} 条成长记录、${planAdded} 项疫苗/儿保计划、${todoAdded} 条家庭待办。`,
         showCancel: false
       });
       await this.loadFamily();
     } catch (err) {
       wx.hideLoading();
-      wx.showToast({ title: (err && err.message) || '导入失败', icon: 'none' });
+      wx.showModal({
+        title: '导入未完成',
+        content: (err && err.message) || '导入失败，请稍后重试',
+        showCancel: false
+      });
     }
   },
 

@@ -1762,6 +1762,51 @@ function reconcileActiveSleepState({
   return { action: 'clear_local', nextSleep: null, shouldRetryPush: false };
 }
 
+/**
+ * 计算家庭成员的累计与近 7 天记录数（优先按 openId / creatorOpenId 精确归属，无 openId 时回退按 role）
+ */
+function computeMemberRecordStats(members, records, options) {
+  const opts = options && typeof options === 'object' ? options : {};
+  const now = opts.nowTs != null ? opts.nowTs : Date.now();
+  const weekAgo = now - 7 * 86400000;
+  const selfId = opts.selfId || '';
+  const currentRole = opts.currentRole || '妈妈';
+
+  const openidTotalMap = {};
+  const openidWeekMap = {};
+  const roleTotalMap = {};
+  const roleWeekMap = {};
+  let hasAnyOpenid = false;
+
+  (Array.isArray(records) ? records : []).forEach((r) => {
+    const oid = (r && (r.creatorOpenId || r.creatorOpenid)) || '';
+    if (oid) {
+      hasAnyOpenid = true;
+      openidTotalMap[oid] = (openidTotalMap[oid] || 0) + 1;
+      if (Number(r.recordTime) >= weekAgo) {
+        openidWeekMap[oid] = (openidWeekMap[oid] || 0) + 1;
+      }
+    }
+    const role = (r && r.creatorRole) || '家人';
+    roleTotalMap[role] = (roleTotalMap[role] || 0) + 1;
+    if (Number(r && r.recordTime) >= weekAgo) {
+      roleWeekMap[role] = (roleWeekMap[role] || 0) + 1;
+    }
+  });
+
+  return (Array.isArray(members) ? members : []).map((m) => {
+    const memberOid = (m && (m.openId || m.openid)) || '';
+    const useOid = Boolean(hasAnyOpenid && memberOid);
+    return {
+      ...m,
+      isMe: Boolean((selfId && m && m._id === selfId) || (!selfId && m && m.role === currentRole)),
+      joinedText: m && m.joinedAt ? formatDate(m.joinedAt) : '',
+      totalCount: useOid ? (openidTotalMap[memberOid] || 0) : (roleTotalMap[m && m.role] || 0),
+      weekCount: useOid ? (openidWeekMap[memberOid] || 0) : (roleWeekMap[m && m.role] || 0)
+    };
+  });
+}
+
 module.exports = {
   HISTORY_CATEGORIES,
   extractCareItems,
@@ -1770,6 +1815,7 @@ module.exports = {
   buildPeriodSummary,
   inferSleepType,
   reconcileActiveSleepState,
+  computeMemberRecordStats,
   summarizeSleepRhythm,
   analyzeRoutineRhythm
 };

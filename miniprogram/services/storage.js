@@ -1971,18 +1971,108 @@ function importLocalBackup(backupObj) {
   };
 }
 
-async function importCloudBackup(backupObj) {
+const CLOUD_IMPORT_BATCH_SIZE = 150;
+
+function extractCloudImportStat(res) {
+  const s = res && typeof res === 'object' ? res : {};
+  const recordsCount = Number(s.recordsCount != null ? s.recordsCount : s.recordsInserted) || 0;
+  const plansCount = Number(s.plansCount != null ? s.plansCount : s.plansInserted) || 0;
+  const todosCount = Number(s.todosCount != null ? s.todosCount : s.todosInserted) || 0;
+  return {
+    recordsCount,
+    plansCount,
+    todosCount,
+    recordsInserted: recordsCount,
+    plansInserted: plansCount,
+    todosInserted: todosCount
+  };
+}
+
+function buildCloudImportBatches(backupObj, batchSize) {
+  if (!backupObj || typeof backupObj !== 'object') return [];
+  const size = Math.max(1, Number(batchSize) || CLOUD_IMPORT_BATCH_SIZE);
+  // 记录按时间降序排序后再分批，确保每批在云端按 recordTime 区间查询去重时窗口最窄
+  const records = Array.isArray(backupObj.records)
+    ? backupObj.records.slice().sort((a, b) => (Number(b && b.recordTime) || 0) - (Number(a && a.recordTime) || 0))
+    : [];
+  const plans = Array.isArray(backupObj.plans) ? backupObj.plans : [];
+  const todos = Array.isArray(backupObj.todos) ? backupObj.todos : [];
+  const total = records.length + plans.length + todos.length;
+  if (total === 0) return [];
+  if (total <= size) {
+    return [{ records, plans, todos }];
+  }
+
+  const batches = [];
+  for (let i = 0; i < records.length; i += size) {
+    batches.push({ records: records.slice(i, i + size), plans: [], todos: [] });
+  }
+  for (let i = 0; i < plans.length; i += size) {
+    batches.push({ records: [], plans: plans.slice(i, i + size), todos: [] });
+  }
+  for (let i = 0; i < todos.length; i += size) {
+    batches.push({ records: [], plans: [], todos: todos.slice(i, i + size) });
+  }
+  return batches;
+}
+
+async function importCloudBackup(backupObj, options) {
   if (!isCloudMode()) {
     throw new Error('当前非云端同步模式');
   }
   if (!backupObj || typeof backupObj !== 'object') {
     throw new Error('备份格式无效');
   }
-  return callCloud('importFamilyBackup', {
-    records: Array.isArray(backupObj.records) ? backupObj.records : [],
-    plans: Array.isArray(backupObj.plans) ? backupObj.plans : [],
-    todos: Array.isArray(backupObj.todos) ? backupObj.todos : []
-  });
+  const opts = options && typeof options === 'object' ? options : {};
+  const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
+  const batches = buildCloudImportBatches(backupObj, opts.batchSize || CLOUD_IMPORT_BATCH_SIZE);
+  const totalItems = batches.reduce(
+    (sum, b) => sum + b.records.length + b.plans.length + b.todos.length,
+    0
+  );
+
+  let recordsCount = 0;
+  let plansCount = 0;
+  let todosCount = 0;
+  let processedItems = 0;
+
+  for (let i = 0; i < batches.length; i += 1) {
+    const batch = batches[i];
+    if (onProgress) {
+      onProgress({
+        batchIndex: i + 1,
+        totalBatches: batches.length,
+        processedItems,
+        totalItems
+      });
+    }
+    try {
+      const res = await callCloud('importFamilyBackup', batch);
+      const part = extractCloudImportStat(res);
+      recordsCount += part.recordsCount;
+      plansCount += part.plansCount;
+      todosCount += part.todosCount;
+      processedItems += batch.records.length + batch.plans.length + batch.todos.length;
+    } catch (err) {
+      if (i > 0) {
+        const msg = (err && err.message) || '网络异常';
+        throw new Error(
+          `第 ${i + 1}/${batches.length} 批导入中断（前 ${i} 批已安全合并 ${recordsCount} 条记录、${plansCount} 项计划、${todosCount} 条待办，可重新导入续传）：${msg}`
+        );
+      }
+      throw err;
+    }
+  }
+
+  return {
+    recordsCount,
+    plansCount,
+    todosCount,
+    recordsInserted: recordsCount,
+    plansInserted: plansCount,
+    todosInserted: todosCount,
+    totalBatches: batches.length
+  };
 }
 
 module.exports = {
@@ -2043,5 +2133,7 @@ module.exports = {
   exportAll,
   importLocalBackup,
   importCloudBackup,
+  buildCloudImportBatches,
+  extractCloudImportStat,
   resetLocalDemo
 };

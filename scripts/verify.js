@@ -298,6 +298,86 @@ function checkCoreUtils() {
   const localSnap = storage.getHomeSnapshot();
   assert(localSnap && localSnap.ctx && localSnap.ctx.family && Array.isArray(localSnap.records));
 
+  // 家庭页 P0 核心回归：生日变更重算标准计划、成员 openId 统计、云端大备份分批与字段兼容
+  const { generatePlansForBaby, computeStandardPlanRecalcUpdates } = require('../miniprogram/utils/schedule');
+  const basePlans = generatePlansForBaby('2025-05-01', new Date(2025, 4, 2).getTime());
+  basePlans[0].status = 'done';
+  const recalcInput = [
+    ...basePlans,
+    {
+      _id: 'plan_imported_std',
+      category: '体检',
+      title: '12月龄儿保体检（血常规/发育评估）',
+      dueDate: '2026-05-01',
+      status: 'pending',
+      creatorRole: '导入备份'
+    },
+    {
+      _id: 'plan_custom_1',
+      category: '体检',
+      title: '自定义眼科复查',
+      dueDate: '2026-05-10',
+      status: 'pending',
+      creatorRole: '妈妈'
+    }
+  ];
+  const recalcUpdates = computeStandardPlanRecalcUpdates(recalcInput, '2025-06-01');
+  assert(recalcUpdates.length > 0, '修改宝宝出生日期应筛出待重算的标准计划');
+  assert(!recalcUpdates.some((u) => u.id === basePlans[0]._id), '已完成的标准计划不应被重算');
+  assert(!recalcUpdates.some((u) => u.id === 'plan_custom_1'), '自定义计划不应被标准重算覆盖');
+  const importedRecalc = recalcUpdates.find((u) => u.id === 'plan_imported_std');
+  assert.strictEqual(importedRecalc && importedRecalc.dueDate, '2026-06-01');
+
+  const { computeMemberRecordStats } = require('../miniprogram/utils/analytics');
+  const nowForStats = 1760000000000;
+  const cloudStats = computeMemberRecordStats(
+    [
+      { _id: 'm1', openId: 'oid_a', role: '阿姨', joinedAt: nowForStats - 86400000 * 30 },
+      { _id: 'm2', openId: 'oid_b', role: '阿姨', joinedAt: nowForStats - 86400000 * 10 },
+      { _id: 'm3', openId: 'oid_m', role: '外婆', joinedAt: nowForStats - 86400000 * 60 }
+    ],
+    [
+      { creatorOpenId: 'oid_a', creatorRole: '阿姨', recordTime: nowForStats - 3600000 },
+      { creatorOpenId: 'oid_a', creatorRole: '阿姨', recordTime: nowForStats - 86400000 * 10 },
+      { creatorOpenId: 'oid_m', creatorRole: '妈妈', recordTime: nowForStats - 7200000 }
+    ],
+    { selfId: 'm3', currentRole: '外婆', nowTs: nowForStats }
+  );
+  assert.strictEqual(cloudStats[0].totalCount, 2, '同角色成员 A 应按 openId 准确计 2 条');
+  assert.strictEqual(cloudStats[0].weekCount, 1);
+  assert.strictEqual(cloudStats[1].totalCount, 0, '同角色成员 B 不应串号显示成员 A 的计数');
+  assert.strictEqual(cloudStats[2].totalCount, 1, '切换身份后的成员应按 openId 保留历史记录数');
+  const localStats = computeMemberRecordStats(
+    [{ _id: 'l1', role: '妈妈' }, { _id: 'l2', role: '爸爸' }],
+    [{ creatorRole: '妈妈', recordTime: nowForStats - 1000 }],
+    { selfId: 'l1', currentRole: '妈妈', nowTs: nowForStats }
+  );
+  assert.strictEqual(localStats[0].totalCount, 1);
+  assert.strictEqual(localStats[1].totalCount, 0);
+
+  const cloudStatA = storage.extractCloudImportStat({ recordsCount: 12, plansCount: 3, todosCount: 4 });
+  assert.strictEqual(cloudStatA.recordsCount, 12);
+  assert.strictEqual(cloudStatA.recordsInserted, 12);
+  const cloudStatB = storage.extractCloudImportStat({ recordsInserted: 7, plansInserted: 2, todosInserted: 1 });
+  assert.strictEqual(cloudStatB.recordsCount, 7);
+  assert.strictEqual(cloudStatB.plansCount, 2);
+  assert.strictEqual(cloudStatB.todosCount, 1);
+
+  const bigRecords = Array.from({ length: 1250 }, (_, i) => ({ type: 'milk', recordTime: 1700000000000 + i * 1000 }));
+  const bigPlans = Array.from({ length: 250 }, (_, i) => ({ title: `计划${i}` }));
+  const bigTodos = Array.from({ length: 210 }, (_, i) => ({ title: `待办${i}` }));
+  const batches = storage.buildCloudImportBatches({ records: bigRecords, plans: bigPlans, todos: bigTodos }, 150);
+  assert.strictEqual(batches.length, 13, '1250条记录+250计划+210待办按150分批应为13批且无截断');
+  assert.strictEqual(batches.reduce((s, b) => s + b.records.length, 0), 1250);
+  assert.strictEqual(batches.reduce((s, b) => s + b.plans.length, 0), 250);
+  assert.strictEqual(batches.reduce((s, b) => s + b.todos.length, 0), 210);
+  assert(batches[0].records[0].recordTime >= batches[0].records[batches[0].records.length - 1].recordTime);
+  const smallBatches = storage.buildCloudImportBatches(
+    { records: [{ type: 'milk', recordTime: 1 }], plans: [{ title: 'P1' }], todos: [{ title: 'T1' }] },
+    150
+  );
+  assert.strictEqual(smallBatches.length, 1, '小备份应合并为单次请求');
+
   // Open-Meteo 署名与防误提交敏感校验逻辑回归检查
   const weatherSrc = fs.readFileSync(path.join(ROOT, 'miniprogram/utils/weather.js'), 'utf8');
   assert(weatherSrc.includes('实时天气 · Open-Meteo'), 'weather.js 应保留 Open-Meteo 数据来源署名');

@@ -526,10 +526,124 @@
   flex-shrink: 0;
 }
 
-/* 弹窗扩展 */
-.modal-sheet-scroll {
+/* 弹窗扩展（遮罩与内容层分离 + scroll-view 真机可滚动 + 底部安全区固定按钮） */
+.family-modal-backdrop {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
+.family-modal-sheet {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  height: 85vh;
   max-height: 85vh;
-  overflow-y: auto;
+  padding: 0;
+  overflow: hidden;
+}
+
+.import-modal-sheet {
+  height: 76vh;
+  max-height: 85vh;
+}
+
+.family-modal-header {
+  flex-shrink: 0;
+  padding: 32rpx 32rpx 20rpx;
+  margin-bottom: 0;
+  border-bottom: 2rpx solid #F3ECE2;
+}
+
+.family-modal-scroll-wrap {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.family-modal-scroll {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.family-modal-scroll-inner {
+  padding: 20rpx 32rpx 32rpx;
+  box-sizing: border-box;
+}
+
+.family-modal-footer {
+  flex-shrink: 0;
+  padding: 18rpx 32rpx calc(24rpx + env(safe-area-inset-bottom));
+  background: #FFFFFF;
+  border-top: 2rpx solid #F3ECE2;
+  box-sizing: border-box;
+}
+
+.import-file-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  background: #FFF8F1;
+  border: 2rpx solid #F7DAC0;
+  border-radius: 18rpx;
+  padding: 20rpx 22rpx;
+}
+
+.import-file-card-selected {
+  background: #F2FAF5;
+  border-color: #BFE6CE;
+}
+
+.import-file-left {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  flex: 1;
+  min-width: 0;
+}
+
+.import-file-icon {
+  font-size: 40rpx;
+  flex-shrink: 0;
+}
+
+.import-file-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+  flex: 1;
+  min-width: 0;
+}
+
+.import-file-title {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #3E362E;
+}
+
+.import-file-sub {
+  font-size: 23rpx;
+  color: #7A6B5D;
+  line-height: 1.4;
+  word-break: break-all;
+}
+
+.import-file-clear {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #D64545;
+  padding: 8rpx 16rpx;
+  flex-shrink: 0;
 }
 
 .modal-avatar-row {
@@ -737,8 +851,17 @@
 
 .elder-mode .sync-info-text,
 .elder-mode .backup-tile-desc,
-.elder-mode .reset-demo-btn {
+.elder-mode .reset-demo-btn,
+.elder-mode .import-file-clear {
   font-size: 33rpx;
+}
+
+.elder-mode .import-file-title {
+  font-size: 34rpx;
+}
+
+.elder-mode .import-file-sub {
+  font-size: 29rpx;
 }
 
 

@@ -8,37 +8,37 @@
 
 ## P0（严重 Bug）
 
-- [ ] **1. 修改宝宝出生日期后「同步重算疫苗/儿保日期」完全失效，且触发即报错**
+- [x] **1. 修改宝宝出生日期后「同步重算疫苗/儿保日期」完全失效，且触发即报错**
   - **文件路径**：`miniprogram/pages/family/family.js`（关联 `miniprogram/utils/schedule.js`）
   - **大致位置**：`family.js` L11、L548-L575；`schedule.js` L50、L235-L242
   - **问题**：用不存在的 `p.source === 'standard'` 筛选标准计划导致永远不会弹出重算提示；且文件顶部解构了未导出的 `generateStandardPlans`（实际导出名为 `generatePlansForBaby`），一旦命中筛选会直接抛出 `TypeError`。
   - **建议改法**：改为引入 `generatePlansForBaby` 与 `STANDARD_PLANS_0_TO_6`，按 `p.creatorRole === '系统标准'` 或标题命中标准计划表筛选待完成计划，再调用 `generatePlansForBaby(newBirthDate)` 重算并更新 `dueDate`。
 
-- [ ] **2. 「编辑宝宝资料」长弹窗在真机（尤其小屏或长辈模式）无法滚动，底部表单与保存按钮被截断**
+- [x] **2. 「编辑宝宝资料」长弹窗在真机（尤其小屏或长辈模式）无法滚动，底部表单与保存按钮被截断**
   - **文件路径**：`miniprogram/pages/family/family.wxml`（关联 `miniprogram/pages/family/family.wxss`）
   - **大致位置**：`family.wxml` L192-L258；`family.wxss` L571-L575
   - **问题**：外层遮罩 `.modal-mask` 绑定了 `catchtouchmove="noop"`，内层 8 项表单仅用普通 `<view class="modal-sheet modal-sheet-scroll">`（`overflow-y: auto`）。微信真机下父级 `catchtouchmove` 会拦截滑动，导致内容超出视口时无法下滑、底部「过敏/忌口」和「保存修改」点不到。
   - **建议改法**：参考 `home.wxml` 的长弹窗实现，将遮罩层与内容层分离，表单主体改用 `<scroll-view scroll-y="{{true}}">` 包裹，并将「保存修改」按钮固定在底部安全区。
 
-- [ ] **3. 云端「合并导入备份」成功后弹窗永远提示新增 `0 条`**
+- [x] **3. 云端「合并导入备份」成功后弹窗永远提示新增 `0 条`**
   - **文件路径**：`miniprogram/pages/family/family.js`（关联 `cloudfunctions/familyApi/index.js`）
   - **大致位置**：`family.js` L896-L904；`familyApi/index.js` L900-L906
   - **问题**：云函数 `importFamilyBackup` 返回的统计字段是 `recordsCount / plansCount / todosCount`，但前端读取的是 `stat.recordsInserted / stat.plansInserted / stat.todosInserted`，导致实际导入成功后仍恒显示「已新增合并 0 条记录、0 项计划、0 条待办」，误导用户反复重试。
   - **建议改法**：在 `family.js` 改为读取 `stat.recordsCount ?? stat.recordsInserted ?? 0`（计划、待办同理），或统一云函数与前端返回字段名。
 
-- [ ] **4. 云同步模式下成员记录数统计字段大小写错配，导致改过身份或同角色家人数据串号**
+- [x] **4. 云同步模式下成员记录数统计字段大小写错配，导致改过身份或同角色家人数据串号**
   - **文件路径**：`miniprogram/pages/family/family.js`（关联 `cloudfunctions/familyApi/index.js`）
   - **大致位置**：`family.js` L207-L238；`familyApi/index.js` L317、L361、L585
   - **问题**：云端 `mm_members` 存的是驼峰 `openId`，而 `family.js` 判断和读取的是全小写 `m.openid`，导致按 OpenID 统计恒不生效、全部退回按 `role` 统计；一旦切换身份旧记录归属错乱，同角色成员（如两位阿姨）还会显示重复计数。
   - **建议改法**：成员映射时改为读取 `const memberOid = m.openId || m.openid;` 并以此查询 `openidTotalMap` 与 `openidWeekMap`。
 
-- [ ] **5. 云端备份缺少文件导入入口且服务端硬截断 1,000 条记录，大备份「导得出、导不回」**
+- [x] **5. 云端备份缺少文件导入入口且服务端硬截断 1,000 条记录，大备份「导得出、导不回」**
   - **文件路径**：`miniprogram/pages/family/family.js`、`miniprogram/pages/family/family.wxml`（关联 `cloudfunctions/familyApi/index.js`）
   - **大致位置**：`family.js` L801-L906；`family.wxml` L275-L296；`familyApi/index.js` L801-L803、L821-L823
   - **问题**：① 导出主推「发送 `.json` 文件到微信（不限大小）」，但导入弹窗仅支持手动粘贴/剪贴板读取，手机端难以复制大文件；② 导出上限 10,000 条记录，而 `importFamilyBackup` 直接 `slice(0, 1000)`（计划/待办 200 条）静默丢弃超限数据，且单次大量写入易触发云函数超时。
   - **建议改法**：导入弹窗增加「从微信聊天选择 `.json` 文件」（`wx.chooseMessageFile` + `FileSystemManager.readFileSync`）；云端导入改为前端按每批 100~200 条分片调用并展示进度，取消服务端静默截断。
 
-- [ ] **6. 退出家庭后未清空旧页面与全局状态，右上角转发仍会发出已退出家庭的邀请码**
+- [x] **6. 退出家庭后未清空旧页面与全局状态，右上角转发仍会发出已退出家庭的邀请码**
   - **文件路径**：`miniprogram/pages/family/family.js`
   - **大致位置**：L125-L134、L188-L191、L420-L438
   - **问题**：退出家庭后 `loadFamily` 遇到 `!ctx.family` 仅设置了 `hasFamily: false`，未清空 `data.baby`、`inviteCode`、`avatarDisplayUrl`、`members` 以及 `app.globalData.family / member / members`，导致通过右上角菜单分享仍会泄露原家庭宝宝名与邀请码，切回其他页也可能读到旧全局缓存。

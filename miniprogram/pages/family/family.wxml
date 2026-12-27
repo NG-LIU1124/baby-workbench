@@ -188,72 +188,82 @@
   </block>
 </view>
 
-<!-- 弹窗1：编辑宝宝资料 -->
-<view wx:if="{{showBabyModal}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeBabyEdit" catchtouchmove="noop">
-  <view class="modal-sheet modal-sheet-scroll" catchtap="noop">
-    <view class="modal-header">
+<!-- 弹窗1：编辑宝宝资料（遮罩与内容层分离 + scroll-view 真机可滚动 + 底部安全区固定保存按钮） -->
+<view wx:if="{{showBabyModal}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}">
+  <view class="family-modal-backdrop" catchtouchmove="noop" bindtap="closeBabyEdit"></view>
+  <view class="modal-sheet family-modal-sheet" catchtap="noop">
+    <view class="modal-header family-modal-header" catchtouchmove="noop">
       <text class="modal-title">✏️ 编辑宝宝资料</text>
       <text class="modal-close" bindtap="closeBabyEdit">关闭</text>
     </view>
 
-    <view class="modal-avatar-row" bindtap="onModalChangeAvatar">
-      <image wx:if="{{babyFormAvatarUrl || babyForm.avatar}}" src="{{babyFormAvatarUrl || babyForm.avatar}}" mode="aspectFill" class="modal-avatar-img" />
-      <view wx:else class="modal-avatar-placeholder">{{babyForm.gender === 'girl' ? '👧' : '👦'}}</view>
-      <view class="modal-avatar-tip">
-        <text class="modal-avatar-title">宝宝头像</text>
-        <text class="card-subtitle">点击拍照或从相册更换</text>
-      </view>
-      <text class="edit-link">更换 ›</text>
+    <view class="family-modal-scroll-wrap">
+      <scroll-view scroll-y="{{true}}" class="family-modal-scroll">
+        <view class="family-modal-scroll-inner">
+          <view class="modal-avatar-row" bindtap="onModalChangeAvatar">
+            <image wx:if="{{babyFormAvatarUrl || babyForm.avatar}}" src="{{babyFormAvatarUrl || babyForm.avatar}}" mode="aspectFill" class="modal-avatar-img" />
+            <view wx:else class="modal-avatar-placeholder">{{babyForm.gender === 'girl' ? '👧' : '👦'}}</view>
+            <view class="modal-avatar-tip">
+              <text class="modal-avatar-title">宝宝头像</text>
+              <text class="card-subtitle">点击拍照或从相册更换</text>
+            </view>
+            <text class="edit-link">更换 ›</text>
+          </view>
+
+          <view class="form-item">
+            <text class="form-label">宝宝小名 *</text>
+            <input class="form-input" value="{{babyForm.name}}" data-field="name" bindinput="onBabyInput" />
+          </view>
+          <view class="form-item">
+            <text class="form-label">性别（用于匹配 WHO 生长标准）</text>
+            <view class="chip-group">
+              <view class="chip {{babyForm.gender === 'boy' ? 'chip-active' : ''}}" data-gender="boy" bindtap="onBabyGender">👦 男宝</view>
+              <view class="chip {{babyForm.gender === 'girl' ? 'chip-active' : ''}}" data-gender="girl" bindtap="onBabyGender">👧 女宝</view>
+            </view>
+          </view>
+          <view class="form-item">
+            <text class="form-label">出生日期</text>
+            <picker mode="date" value="{{babyForm.birthDate}}" end="{{todayStr}}" data-field="birthDate" bindchange="onBabyInput">
+              <view class="picker-box">{{babyForm.birthDate}}</view>
+            </picker>
+          </view>
+          <view class="form-item">
+            <text class="form-label">血型（选填）</text>
+            <view class="chip-group">
+              <view
+                wx:for="{{bloodTypes}}"
+                wx:key="*this"
+                class="chip chip-sm {{babyForm.bloodType === item ? 'chip-active' : ''}}"
+                data-val="{{item}}"
+                bindtap="onBabyBloodType"
+              >{{item}}</view>
+            </view>
+          </view>
+          <view class="form-row-2">
+            <view class="form-item half">
+              <text class="form-label">出生体重（kg）</text>
+              <input class="form-input" type="digit" placeholder="如 3.35" value="{{babyForm.birthWeightKg}}" data-field="birthWeightKg" bindinput="onBabyInput" />
+            </view>
+            <view class="form-item half">
+              <text class="form-label">出生身长（cm）</text>
+              <input class="form-input" type="digit" placeholder="如 50.0" value="{{babyForm.birthHeightCm}}" data-field="birthHeightCm" bindinput="onBabyInput" />
+            </view>
+          </view>
+          <view class="form-item">
+            <text class="form-label">医保卡号 / 预防接种证号（选填）</text>
+            <input class="form-input" placeholder="看病挂号或预约打针时可一键复制" value="{{babyForm.medicalCardNo}}" data-field="medicalCardNo" bindinput="onBabyInput" />
+          </view>
+          <view class="form-item" style="margin-bottom: 8rpx;">
+            <text class="form-label">⚠️ 已知过敏或忌口</text>
+            <input class="form-input" placeholder="例如：芒果、蛋清轻微过敏（将在档案顶部醒目提示）" value="{{babyForm.allergies}}" data-field="allergies" bindinput="onBabyInput" />
+          </view>
+        </view>
+      </scroll-view>
     </view>
 
-    <view class="form-item">
-      <text class="form-label">宝宝小名 *</text>
-      <input class="form-input" value="{{babyForm.name}}" data-field="name" bindinput="onBabyInput" />
+    <view class="family-modal-footer" catchtouchmove="noop">
+      <button class="btn-primary" bindtap="saveBabyProfile">保存修改</button>
     </view>
-    <view class="form-item">
-      <text class="form-label">性别（用于匹配 WHO 生长标准）</text>
-      <view class="chip-group">
-        <view class="chip {{babyForm.gender === 'boy' ? 'chip-active' : ''}}" data-gender="boy" bindtap="onBabyGender">👦 男宝</view>
-        <view class="chip {{babyForm.gender === 'girl' ? 'chip-active' : ''}}" data-gender="girl" bindtap="onBabyGender">👧 女宝</view>
-      </view>
-    </view>
-    <view class="form-item">
-      <text class="form-label">出生日期</text>
-      <picker mode="date" value="{{babyForm.birthDate}}" end="{{todayStr}}" data-field="birthDate" bindchange="onBabyInput">
-        <view class="picker-box">{{babyForm.birthDate}}</view>
-      </picker>
-    </view>
-    <view class="form-item">
-      <text class="form-label">血型（选填）</text>
-      <view class="chip-group">
-        <view
-          wx:for="{{bloodTypes}}"
-          wx:key="*this"
-          class="chip chip-sm {{babyForm.bloodType === item ? 'chip-active' : ''}}"
-          data-val="{{item}}"
-          bindtap="onBabyBloodType"
-        >{{item}}</view>
-      </view>
-    </view>
-    <view class="form-row-2">
-      <view class="form-item half">
-        <text class="form-label">出生体重（kg）</text>
-        <input class="form-input" type="digit" placeholder="如 3.35" value="{{babyForm.birthWeightKg}}" data-field="birthWeightKg" bindinput="onBabyInput" />
-      </view>
-      <view class="form-item half">
-        <text class="form-label">出生身长（cm）</text>
-        <input class="form-input" type="digit" placeholder="如 50.0" value="{{babyForm.birthHeightCm}}" data-field="birthHeightCm" bindinput="onBabyInput" />
-      </view>
-    </view>
-    <view class="form-item">
-      <text class="form-label">医保卡号 / 预防接种证号（选填）</text>
-      <input class="form-input" placeholder="看病挂号或预约打针时可一键复制" value="{{babyForm.medicalCardNo}}" data-field="medicalCardNo" bindinput="onBabyInput" />
-    </view>
-    <view class="form-item">
-      <text class="form-label">⚠️ 已知过敏或忌口</text>
-      <input class="form-input" placeholder="例如：芒果、蛋清轻微过敏（将在档案顶部醒目提示）" value="{{babyForm.allergies}}" data-field="allergies" bindinput="onBabyInput" />
-    </view>
-    <button class="btn-primary" bindtap="saveBabyProfile">保存修改</button>
   </view>
 </view>
 
@@ -278,27 +288,51 @@
   </view>
 </view>
 
-<!-- 弹窗3：导入恢复 JSON 备份 -->
-<view wx:if="{{showImportModal}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeImportModal" catchtouchmove="noop">
-  <view class="modal-sheet" catchtap="noop">
-    <view class="modal-header">
+<!-- 弹窗3：导入恢复 JSON 备份（支持从微信聊天选择 .json 文件或粘贴文本） -->
+<view wx:if="{{showImportModal}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}">
+  <view class="family-modal-backdrop" catchtouchmove="noop" bindtap="closeImportModal"></view>
+  <view class="modal-sheet family-modal-sheet import-modal-sheet" catchtap="noop">
+    <view class="modal-header family-modal-header" catchtouchmove="noop">
       <text class="modal-title">{{isCloudMode ? '📥 合并导入本地 JSON 到云端' : '📥 导入 / 恢复 JSON 备份'}}</text>
       <text class="modal-close" bindtap="closeImportModal">关闭</text>
     </view>
-    <view class="card-subtitle" style="margin-bottom: 16rpx;">{{isCloudMode ? '粘贴之前导出的 JSON 备份，将以安全去重方式合并至当前云端家庭，不会覆盖已有记录。' : '粘贴之前通过「导出备份」保存的内容，确认后将覆盖当前本机数据。'}}</view>
-    <view class="form-item">
-      <view class="import-head-row">
-        <text class="form-label" style="margin-bottom: 0;">备份内容（JSON）</text>
-        <text class="edit-link" bindtap="onPasteImportJson">📋 从剪贴板读取</text>
-      </view>
-      <textarea
-        class="import-textarea"
-        maxlength="-1"
-        placeholder="请粘贴导出的 JSON 备份文本..."
-        value="{{importJsonText}}"
-        bindinput="onImportJsonInput"
-      />
+
+    <view class="family-modal-scroll-wrap">
+      <scroll-view scroll-y="{{true}}" class="family-modal-scroll">
+        <view class="family-modal-scroll-inner">
+          <view class="card-subtitle" style="margin-bottom: 18rpx;">{{isCloudMode ? '可从微信聊天选择导出的 .json 备份文件（支持大备份分批导入），或粘贴文本；将以安全去重方式合并至当前云端家庭，不会覆盖已有记录。' : '可从微信聊天选择导出的 .json 备份文件，或粘贴文本；确认后将覆盖当前本机数据。'}}</view>
+
+          <view class="import-file-card {{importFileName ? 'import-file-card-selected' : ''}}" bindtap="onChooseImportFile">
+            <view class="import-file-left">
+              <text class="import-file-icon">📂</text>
+              <view class="import-file-info">
+                <text class="import-file-title">{{importFileName ? '已选择备份文件' : '从微信聊天选择 .json 文件（推荐）'}}</text>
+                <text class="import-file-sub">{{importFileName ? (importFileName + ' · ' + importFileSummary) : '适合通过「发送 .json 文件到微信」导出的大备份'}}</text>
+              </view>
+            </view>
+            <text wx:if="{{importFileName}}" class="import-file-clear" catchtap="onClearImportFile">清除</text>
+            <text wx:else class="edit-link">选择 ›</text>
+          </view>
+
+          <view class="form-item" style="margin-top: 20rpx; margin-bottom: 8rpx;">
+            <view class="import-head-row">
+              <text class="form-label" style="margin-bottom: 0;">或粘贴备份内容（JSON）</text>
+              <text class="edit-link" bindtap="onPasteImportJson">📋 从剪贴板读取</text>
+            </view>
+            <textarea
+              class="import-textarea"
+              maxlength="-1"
+              placeholder="若已选择 .json 文件则无需粘贴；否则可在此粘贴导出的 JSON 备份文本..."
+              value="{{importJsonText}}"
+              bindinput="onImportJsonInput"
+            />
+          </view>
+        </view>
+      </scroll-view>
     </view>
-    <button class="btn-primary" bindtap="submitImportBackup">确认还原备份</button>
+
+    <view class="family-modal-footer" catchtouchmove="noop">
+      <button class="btn-primary" bindtap="submitImportBackup">{{isCloudMode ? '确认合并导入' : '确认还原备份'}}</button>
+    </view>
   </view>
 </view>

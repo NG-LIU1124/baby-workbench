@@ -818,47 +818,76 @@ exports.main = async (event) => {
       case 'importFamilyBackup': {
         const member = await requireMembership(OPENID);
         const now = Date.now();
-        const incomingRecords = Array.isArray(event.records) ? event.records.slice(0, 1000) : [];
-        const incomingPlans = Array.isArray(event.plans) ? event.plans.slice(0, 200) : [];
-        const incomingTodos = Array.isArray(event.todos) ? event.todos.slice(0, 200) : [];
+        const _ = db.command;
+        const incomingRecords = Array.isArray(event.records) ? event.records : [];
+        const incomingPlans = Array.isArray(event.plans) ? event.plans : [];
+        const incomingTodos = Array.isArray(event.todos) ? event.todos : [];
+
+        // 预处理待导入记录，按本批时间范围精准拉取已有记录用于去重（支持大备份分批合并、不截断）
+        const preparedRecs = [];
+        let minRt = Infinity;
+        let maxRt = -Infinity;
+        for (const r of incomingRecords) {
+          if (!r || !r.type) continue;
+          const rt = Number(r.recordTime) || now;
+          const payload = r.payload && typeof r.payload === 'object' ? r.payload : {};
+          if (rt < minRt) minRt = rt;
+          if (rt > maxRt) maxRt = rt;
+          preparedRecs.push({
+            type: r.type,
+            recordTime: rt,
+            payload,
+            creatorRole: r.creatorRole || member.role || '家人',
+            createdAt: Number(r.createdAt) || now
+          });
+        }
+
+        const recordQuery =
+          preparedRecs.length > 0 && Number.isFinite(minRt) && Number.isFinite(maxRt)
+            ? { familyId: member.familyId, recordTime: _.gte(minRt).and(_.lte(maxRt)) }
+            : null;
 
         const [existRecords, existPlans, existTodos] = await Promise.all([
-          fetchAllDocs('mm_records', { familyId: member.familyId }, 'recordTime', 'desc', 5000, 0),
-          fetchAllDocs('mm_plans', { familyId: member.familyId }, 'dueDate', 'asc', 500, 0),
-          fetchAllDocs('mm_todos', { familyId: member.familyId }, 'createdAt', 'desc', 500, 0)
+          recordQuery
+            ? fetchAllDocs('mm_records', recordQuery, 'recordTime', 'desc', 20000, 0)
+            : Promise.resolve([]),
+          incomingPlans.length > 0
+            ? fetchAllDocs('mm_plans', { familyId: member.familyId }, 'dueDate', 'asc', 5000, 0)
+            : Promise.resolve([]),
+          incomingTodos.length > 0
+            ? fetchAllDocs('mm_todos', { familyId: member.familyId }, 'createdAt', 'desc', 5000, 0)
+            : Promise.resolve([])
         ]);
 
         const recKeys = new Set(
           existRecords.map((r) => `${r.type}|${Number(r.recordTime) || 0}|${JSON.stringify(r.payload || {})}`)
         );
         const newRecs = [];
-        for (const r of incomingRecords) {
-          if (!r || !r.type) continue;
-          const rt = Number(r.recordTime) || now;
-          const payload = r.payload && typeof r.payload === 'object' ? r.payload : {};
-          const key = `${r.type}|${rt}|${JSON.stringify(payload)}`;
+        for (const r of preparedRecs) {
+          const key = `${r.type}|${r.recordTime}|${JSON.stringify(r.payload)}`;
           if (recKeys.has(key)) continue;
           recKeys.add(key);
           newRecs.push({
             familyId: member.familyId,
             type: r.type,
-            recordTime: rt,
-            payload,
-            creatorRole: r.creatorRole || member.role || '家人',
+            recordTime: r.recordTime,
+            payload: r.payload,
+            creatorRole: r.creatorRole,
             creatorOpenId: OPENID,
-            createdAt: Number(r.createdAt) || now
+            createdAt: r.createdAt
           });
         }
 
-        const planTitles = new Set(existPlans.map((p) => p.title));
+        const planTitles = new Set(existPlans.map((p) => String(p.title || '').trim()));
         const newPlans = [];
         for (const p of incomingPlans) {
-          if (!p || !p.title || planTitles.has(p.title)) continue;
-          planTitles.add(p.title);
+          const title = p && p.title ? String(p.title).trim() : '';
+          if (!title || planTitles.has(title)) continue;
+          planTitles.add(title);
           newPlans.push({
             familyId: member.familyId,
             category: p.category || '疫苗',
-            title: String(p.title).trim(),
+            title,
             dueDate: p.dueDate || '',
             targetMonth: Number(p.targetMonth) || 0,
             status: p.status === 'done' ? 'done' : 'pending',
@@ -870,18 +899,22 @@ exports.main = async (event) => {
           });
         }
 
-        const todoKeys = new Set(existTodos.map((t) => `${t.title}|${t.dueDate || ''}`));
+        const todoKeys = new Set(
+          existTodos.map((t) => `${String(t.title || '').trim()}|${String(t.dueDate || '').trim()}`)
+        );
         const newTodos = [];
         for (const t of incomingTodos) {
-          if (!t || !t.title) continue;
-          const key = `${t.title}|${t.dueDate || ''}`;
+          const title = t && t.title ? String(t.title).trim() : '';
+          if (!title) continue;
+          const dueDate = String(t.dueDate || '').trim();
+          const key = `${title}|${dueDate}`;
           if (todoKeys.has(key)) continue;
           todoKeys.add(key);
           newTodos.push({
             familyId: member.familyId,
             category: t.category === 'memo' ? 'memo' : 'shopping',
-            title: String(t.title).trim(),
-            dueDate: String(t.dueDate || '').trim(),
+            title,
+            dueDate,
             urgent: Boolean(t.urgent),
             done: Boolean(t.done),
             doneByRole: t.doneByRole || '',
@@ -901,7 +934,10 @@ exports.main = async (event) => {
           data: {
             recordsCount: newRecs.length,
             plansCount: newPlans.length,
-            todosCount: newTodos.length
+            todosCount: newTodos.length,
+            recordsInserted: newRecs.length,
+            plansInserted: newPlans.length,
+            todosInserted: newTodos.length
           }
         };
       }

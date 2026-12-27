@@ -232,11 +232,56 @@ function generateOptionalVaccinePlans(birthDateStr, selectedKeys, nowTs) {
   return result;
 }
 
+/**
+ * 宝宝出生日期变更时，计算待完成标准疫苗/儿保计划需要同步更新的预约日期列表
+ */
+function computeStandardPlanRecalcUpdates(plans, newBirthDate) {
+  if (!newBirthDate || !Array.isArray(plans) || plans.length === 0) return [];
+  const freshStd = generatePlansForBaby(newBirthDate);
+  const stdKeyMap = {};
+  const stdTitleMap = {};
+  freshStd.forEach((fp) => {
+    stdKeyMap[`${fp.category}_${fp.title}`] = fp.dueDate;
+    if (!stdTitleMap[fp.title]) {
+      stdTitleMap[fp.title] = fp.dueDate;
+    }
+  });
+
+  const updates = [];
+  plans.forEach((p) => {
+    if (!p || p.status === 'done') return;
+    const cat = String(p.category || '').trim();
+    const title = String(p.title || '').trim();
+    const keyDue = stdKeyMap[`${cat}_${title}`];
+    const titleDue = stdTitleMap[title];
+    const isSystemStd = p.creatorRole === '系统标准' || p.source === 'standard';
+    if (!isSystemStd && !keyDue && !titleDue) return;
+
+    let nextDue = keyDue || titleDue || '';
+    if (!nextDue && isSystemStd && p.targetMonth !== '' && p.targetMonth != null) {
+      const tm = Number(p.targetMonth);
+      if (Number.isFinite(tm) && tm >= 0) {
+        nextDue = addMonthsToDateStr(newBirthDate, tm);
+      }
+    }
+    if (nextDue && nextDue !== p.dueDate) {
+      updates.push({
+        id: p._id,
+        title,
+        oldDueDate: p.dueDate || '',
+        dueDate: nextDue
+      });
+    }
+  });
+  return updates;
+}
+
 module.exports = {
   STANDARD_PLANS_0_TO_6,
   STANDARD_PLANS_1_TO_6: STANDARD_PLANS_0_TO_6,
   OPTIONAL_VACCINE_GROUPS,
   generatePlansForBaby,
   generateOptionalVaccinePlans,
-  getPlanCountdown
+  getPlanCountdown,
+  computeStandardPlanRecalcUpdates
 };
