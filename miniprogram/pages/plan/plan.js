@@ -18,8 +18,9 @@ const {
 } = require('../../utils/schedule');
 const { drawTempChart } = require('../../utils/chart');
 const { extractMedicalInfo } = require('../../utils/medicalOcr');
-const { buildAntipyreticDosageHint } = require('../../utils/aiPrompt');
-const { identifyAntipyretic, evaluateAntipyreticSafety } = require('../../utils/reminders');
+const { buildAntipyreticDosageHint, getLatestWeightKg } = require('../../utils/aiPrompt');
+const { buildAllergySummary } = require('../../utils/diet');
+const { identifyAntipyretic, evaluateAntipyreticSafety, evaluateUrineAlert } = require('../../utils/reminders');
 const {
   buildMedicineCalendarPayload,
   buildPlanCalendarPayload,
@@ -32,6 +33,28 @@ const {
 const app = getApp();
 const VALID_TABS = ['vaccine', 'checkup', 'visit', 'temp', 'medicine', 'urine'];
 const PAGE_SIZE = 20;
+const DONE_COLLAPSE_LIMIT = 5;
+
+function getPlanNoticeKey(planId, dueDate) {
+  return `plan_due_${planId}_${dueDate || ''}`;
+}
+
+function getMedNoticeKey(recId, remindAt) {
+  return `med_next_${recId}_${Number(remindAt) || 0}`;
+}
+
+function formatUpcomingRemindText(remindAt, nowTs) {
+  const ts = Number(remindAt) || 0;
+  if (!ts) return '';
+  const now = nowTs || Date.now();
+  const todayStr = formatDate(now);
+  const tomorrowStr = formatDate(now + 86400000);
+  const targetDate = formatDate(ts);
+  const timePart = formatTime(ts);
+  if (targetDate === todayStr) return timePart;
+  if (targetDate === tomorrowStr) return `明天 ${timePart}`;
+  return `${targetDate.slice(5)} ${timePart}`;
+}
 
 function formatNextRemindPreview(dateStr, timeStr, hours) {
   const h = Number(hours);
@@ -155,23 +178,33 @@ function analyzeAntipyretics(rawHealth, now) {
 
 Page({
   data: {
-    activeTab: 'vaccine', // 'vaccine' | 'checkup' | 'visit' | 'temp' | 'medicine'
+    activeTab: 'vaccine', // 'vaccine' | 'checkup' | 'visit' | 'temp' | 'medicine' | 'urine'
     elderMode: false,
+    isCloudMode: false,
+    loading: true,
+    hasFamily: false,
+    isOfflineSnapshot: false,
+    todayStr: '',
+    submitting: false,
 
-    baby: { name: '小团子', birthDate: '' },
+    baby: { name: '', birthDate: '' },
 
-    // 疫苗与儿保（近期置顶 + 远期折叠）
+    // 疫苗与儿保（近期置顶 + 远期折叠 + 已完成超5条默认折叠）
     pendingVaccinesCount: 0,
     urgentVaccines: [],
     laterVaccines: [],
     showLaterVaccines: false,
     doneVaccines: [],
+    visibleDoneVaccines: [],
+    showAllDoneVaccines: false,
 
     pendingCheckupsCount: 0,
     urgentCheckups: [],
     laterCheckups: [],
     showLaterCheckups: false,
     doneCheckups: [],
+    visibleDoneCheckups: [],
+    showAllDoneCheckups: false,
 
     // 就诊 / 体温 / 用药（按日期分组 + 分页）
     hospitalHistory: [],
@@ -210,10 +243,12 @@ Page({
     urineLimit: PAGE_SIZE,
     urineSummary: {
       todayCount: 0,
+      count24h: 0,
       lastAgoText: '暂无记录',
       latestDesc: '暂无排尿记录',
       needAttention: false,
-      alertText: ''
+      alertText: '',
+      staleHint: ''
     },
 
     nursingCard: {
@@ -270,8 +305,13 @@ Page({
       category: '疫苗',
       title: '',
       doneDate: '',
-      note: ''
+      note: '',
+      weightKg: '',
+      heightCm: '',
+      headCm: ''
     },
+    medicalSummaryText: '',
+    medicalSummaryRangeLabel: '',
     visitForm: {
       hospital: '',
       department: '儿内科',
@@ -329,72 +369,178 @@ Page({
 
   onShow() {
     const elder = app.getElderMode ? app.getElderMode() : false;
+    const isCloud = storage.isCloudMode();
     if (app.attachTabBarAutoHide) {
       app.attachTabBarAutoHide(this, (d) => Boolean(d.showModal));
     }
     if (app.syncTabBar) {
       app.syncTabBar(this, { selected: 3, elderMode: elder, hidden: Boolean(this.data.showModal) });
     }
-    this.setData({ elderMode: elder });
+    this.setData({
+      elderMode: elder,
+      isCloudMode: isCloud,
+      todayStr: formatDate(Date.now())
+    });
     if (app.globalData.openPlanTab) {
       const requested = app.globalData.openPlanTab;
       app.globalData.openPlanTab = null;
       const mapped = requested === 'plan' ? 'vaccine' : requested;
       this.setData({ activeTab: VALID_TABS.includes(mapped) ? mapped : 'vaccine' });
     }
-    this.loadData();
+    this.loadData({ force: false });
+  },
+
+  goHomeOnboarding() {
+    wx.switchTab({ url: '/pages/home/home' });
+  },
+
+  guardFamilyReady() {
+    if (this.data.isCloudMode && !this.data.hasFamily) {
+      wx.showToast({ title: '请先去首页创建或加入家庭', icon: 'none' });
+      return false;
+    }
+    return true;
   },
 
   onPullDownRefresh() {
-    this.loadData().finally(() => {
+    this.loadData({ force: true }).finally(() => {
       wx.stopPullDownRefresh();
     });
   },
 
-  async loadData() {
-    try {
-      const ctx = await storage.bootstrap();
-      const baby = (ctx && ctx.family && ctx.family.baby) || { name: '小团子', birthDate: '' };
-      const [plans, allRecords] = await Promise.all([
-        storage.listPlans(),
-        storage.listRecords()
-      ]);
-      this._baby = baby;
-      this._rawPlans = plans || [];
-      this._allRecords = allRecords || [];
+  applyPlanData(ctx, plans, allRecords, meta) {
+    const opts = meta && typeof meta === 'object' ? meta : {};
+    const baby = (ctx && ctx.family && ctx.family.baby) || { name: '', birthDate: '' };
+    this._baby = baby;
+    this._rawPlans = Array.isArray(plans) ? plans : [];
+    this._allRecords = Array.isArray(allRecords) ? allRecords : [];
 
-      this.setData({
-        baby,
-        medicinePresetItems: storage.getMedicinePresetItems(this._allRecords)
-      });
-      this.processPlans();
-      this.processVisitRecords();
-      this.processHealthAndMedicineRecords();
-      this.processUrineRecords();
+    this.setData({
+      isCloudMode: Boolean(opts.isCloud),
+      loading: false,
+      hasFamily: true,
+      isOfflineSnapshot: opts.isSWRPreview ? false : Boolean(opts.isOfflineSnapshot),
+      baby,
+      medicinePresetItems: storage.getMedicinePresetItems(this._allRecords)
+    });
+    this.processPlans();
+    this.processVisitRecords();
+    this.processHealthAndMedicineRecords();
+    this.processUrineRecords();
+    if (this.data.activeTab === 'temp' && !this.data.showModal) {
+      this.renderTempCanvas();
+    }
+  },
+
+  consumePendingIntents() {
+    if (app && app.globalData && app.globalData.pendingEditRecordId) {
+      const editId = app.globalData.pendingEditRecordId;
+      app.globalData.pendingEditRecordId = null;
+      const matched = (this._allRecords || []).find((r) => r._id === editId);
+      if (matched) {
+        let mode = 'temp';
+        if (matched.type === 'visit') mode = 'visit';
+        else if (matched.type === 'urine') mode = 'urine';
+        else if (matched.type === 'health') {
+          const p = matched.payload || {};
+          mode = p.medicine && !Number(p.temperature) ? 'medicine' : 'temp';
+        }
+        this.openEditRecord({ currentTarget: { dataset: { id: editId, mode } } });
+        return;
+      }
+      wx.showToast({ title: '该记录已不存在或超出当前加载范围', icon: 'none' });
+    }
+    if (app && app.globalData && app.globalData.pendingPlanModal) {
+      const modalType = app.globalData.pendingPlanModal;
+      app.globalData.pendingPlanModal = null;
+      this.openModal({ currentTarget: { dataset: { type: modalType } } });
+    }
+  },
+
+  async loadData(options) {
+    const force = !options || options.force !== false;
+    const isCloud = storage.isCloudMode();
+    const hasPendingIntent = Boolean(
+      app && app.globalData && (app.globalData.pendingEditRecordId || app.globalData.pendingPlanModal)
+    );
+
+    // 1. 首屏 SWR 秒开：优先从本地快照渲染，避免闪现写死姓名
+    if (!this._hasRenderedPlan && storage.getHomeSnapshot) {
+      const snap = storage.getHomeSnapshot();
+      if (snap && snap.ctx && snap.ctx.family) {
+        this._hasRenderedPlan = true;
+        this.applyPlanData(snap.ctx, snap.plans || [], snap.records || [], {
+          isCloud,
+          isOfflineSnapshot: false,
+          isSWRPreview: true
+        });
+      }
+    }
+
+    // 2. 30 秒内切回且无跨页写入、无待打开跳转意图时复用内存跳过重复拉取
+    const lastMut = storage.getLastMutationTime ? storage.getLastMutationTime() : 0;
+    const hasExternalMutation = lastMut > (this._lastSyncedMutationAt || 0);
+    if (
+      !force &&
+      !hasPendingIntent &&
+      this._hasRenderedPlan &&
+      !hasExternalMutation &&
+      !this.data.isOfflineSnapshot &&
+      this._lastCloudLoadAt &&
+      Date.now() - this._lastCloudLoadAt < 30000
+    ) {
       if (this.data.activeTab === 'temp' && !this.data.showModal) {
         this.renderTempCanvas();
       }
-      if (app.globalData.pendingEditRecordId) {
-        const editId = app.globalData.pendingEditRecordId;
-        const matched = this._allRecords.find((r) => r._id === editId);
-        if (matched) {
-          app.globalData.pendingEditRecordId = null;
-          let mode = 'temp';
-          if (matched.type === 'visit') mode = 'visit';
-          else if (matched.type === 'urine') mode = 'urine';
-          else if (matched.type === 'health') {
-            const p = matched.payload || {};
-            mode = p.medicine && !Number(p.temperature) ? 'medicine' : 'temp';
-          }
-          this.openEditRecord({ currentTarget: { dataset: { id: editId, mode } } });
-        }
-      } else if (app.globalData.pendingPlanModal) {
-        const modalType = app.globalData.pendingPlanModal;
-        app.globalData.pendingPlanModal = null;
-        this.openModal({ currentTarget: { dataset: { type: modalType } } });
+      return;
+    }
+
+    const seq = (this._loadSeq || 0) + 1;
+    this._loadSeq = seq;
+
+    try {
+      let fetchErr = null;
+      const [ctx, plans, allRecords] = await Promise.all([
+        storage.bootstrap(),
+        storage.listPlans().catch((err) => { fetchErr = err; return null; }),
+        storage.listRecords().catch((err) => { fetchErr = err; return null; })
+      ]);
+      if (seq !== this._loadSeq) return;
+
+      if (!ctx || !ctx.family) {
+        this._hasRenderedPlan = false;
+        this._rawPlans = [];
+        this._allRecords = [];
+        this.setData({
+          isCloudMode: isCloud,
+          loading: false,
+          hasFamily: false,
+          isOfflineSnapshot: false
+        });
+        return;
       }
+
+      if (plans === null && allRecords === null && fetchErr) {
+        throw fetchErr;
+      }
+
+      const fromOffline = Boolean(isCloud && storage.isOfflineSnapshot && storage.isOfflineSnapshot());
+      this._hasRenderedPlan = true;
+      this._lastSyncedMutationAt = storage.getLastMutationTime ? storage.getLastMutationTime() : Date.now();
+      if (!fromOffline) {
+        this._lastCloudLoadAt = Date.now();
+      }
+      this.applyPlanData(ctx, plans || [], allRecords || [], {
+        isCloud,
+        isOfflineSnapshot: fromOffline
+      });
+      this.consumePendingIntents();
     } catch (err) {
-      wx.showToast({ title: err.message || '加载失败', icon: 'none' });
+      if (seq !== this._loadSeq) return;
+      if (!this._hasRenderedPlan) {
+        this.setData({ loading: false, isCloudMode: isCloud });
+      }
+      wx.showToast({ title: (err && err.message) || '加载失败', icon: 'none' });
     }
   },
 
@@ -413,6 +559,24 @@ Page({
 
   toggleLaterCheckups() {
     this.setData({ showLaterCheckups: !this.data.showLaterCheckups });
+  },
+
+  toggleShowAllDoneVaccines() {
+    const next = !this.data.showAllDoneVaccines;
+    const all = this.data.doneVaccines || [];
+    this.setData({
+      showAllDoneVaccines: next,
+      visibleDoneVaccines: next ? all : all.slice(0, DONE_COLLAPSE_LIMIT)
+    });
+  },
+
+  toggleShowAllDoneCheckups() {
+    const next = !this.data.showAllDoneCheckups;
+    const all = this.data.doneCheckups || [];
+    this.setData({
+      showAllDoneCheckups: next,
+      visibleDoneCheckups: next ? all : all.slice(0, DONE_COLLAPSE_LIMIT)
+    });
   },
 
   switchTempRange(e) {
@@ -464,7 +628,7 @@ Page({
         countdownText: cd.text,
         badgeClass: cd.badgeClass,
         daysDiff: cd.daysDiff,
-        phoneNotified: notifiedKeys.includes(`plan_due_${p._id}`)
+        phoneNotified: notifiedKeys.includes(getPlanNoticeKey(p._id, p.dueDate))
       };
     });
 
@@ -478,17 +642,21 @@ Page({
 
     const pendingV = sortPending(vaccines);
     const pendingC = sortPending(checkups);
+    const doneV = sortDone(vaccines);
+    const doneC = sortDone(checkups);
 
     this.setData({
       pendingVaccinesCount: pendingV.length,
       urgentVaccines: pendingV.filter((p) => p.daysDiff <= 7),
       laterVaccines: pendingV.filter((p) => p.daysDiff > 7),
-      doneVaccines: sortDone(vaccines),
+      doneVaccines: doneV,
+      visibleDoneVaccines: this.data.showAllDoneVaccines ? doneV : doneV.slice(0, DONE_COLLAPSE_LIMIT),
 
       pendingCheckupsCount: pendingC.length,
       urgentCheckups: pendingC.filter((p) => p.daysDiff <= 7),
       laterCheckups: pendingC.filter((p) => p.daysDiff > 7),
-      doneCheckups: sortDone(checkups)
+      doneCheckups: doneC,
+      visibleDoneCheckups: this.data.showAllDoneCheckups ? doneC : doneC.slice(0, DONE_COLLAPSE_LIMIT)
     });
   },
 
@@ -748,7 +916,7 @@ Page({
         const tempVal = Number(p.temperature);
         const nextRemindAt = Number(p.nextRemindAt) || 0;
         const hasUpcomingRemind = nextRemindAt > now;
-        const noticeKey = `med_next_${r._id}`;
+        const noticeKey = getMedNoticeKey(r._id, nextRemindAt);
         return {
           _id: r._id,
           recordTime: r.recordTime,
@@ -758,7 +926,7 @@ Page({
           tempText: tempVal > 0 ? `${tempVal.toFixed(1)}℃` : '',
           nextRemindAt,
           hasUpcomingRemind,
-          nextRemindText: hasUpcomingRemind ? formatTime(nextRemindAt) : '',
+          nextRemindText: hasUpcomingRemind ? formatUpcomingRemindText(nextRemindAt, now) : '',
           phoneNotified: notifiedKeys.includes(noticeKey),
           note: p.note || '',
           timeText: formatTime(r.recordTime),
@@ -799,31 +967,13 @@ Page({
     this._rawUrine = raw;
 
     const todayList = raw.filter((r) => formatDate(r.recordTime) === todayStr);
+    const count24h = raw.filter((r) => now - r.recordTime >= 0 && now - r.recordTime <= 24 * 3600000).length;
     const latest = raw[0] || null;
-    let lastAgoText = '暂无记录';
-    let latestDesc = '暂无排尿记录';
-    let needAttention = false;
-    let alertText = '';
-
-    if (latest) {
-      const rel = formatRelativeDuration(latest.recordTime, now);
-      const lp = latest.payload || {};
-      lastAgoText = rel.text;
-      latestDesc = `${lp.volume || '正常'}${lp.color ? ' · ' + lp.color : ''}${lp.state && lp.state !== '无异常' ? ' · ' + lp.state : ''}`;
-      const latestIsAbnormal =
-        lp.volume === '偏少' ||
-        lp.volume === '明显减少/无尿' ||
-        lp.color === '深黄/茶色' ||
-        lp.color === '异常色' ||
-        lp.state === '排尿哭闹';
-      if (latestIsAbnormal) {
-        needAttention = true;
-        alertText = '最近一次排尿偏少/浓缩或伴不适，请少量多次补水，若持续少尿或精神差请及时就医。';
-      } else if (rel.hours >= 6) {
-        needAttention = true;
-        alertText = `已超过 ${Math.floor(rel.hours)} 小时未记录排尿，发热或腹泻期间需重点留意尿布湿度防脱水。`;
-      }
-    }
+    const evalRes = evaluateUrineAlert({
+      latest,
+      allRecords: this._allRecords || [],
+      nowTs: now
+    });
 
     const mapped = raw.map((r) => {
       const p = r.payload || {};
@@ -851,10 +1001,12 @@ Page({
     this.setData({
       urineSummary: {
         todayCount: todayList.length,
-        lastAgoText,
-        latestDesc,
-        needAttention,
-        alertText
+        count24h,
+        lastAgoText: evalRes.lastAgoText,
+        latestDesc: evalRes.latestDesc,
+        needAttention: evalRes.needAttention,
+        alertText: evalRes.alertText,
+        staleHint: evalRes.staleHint
       },
       urineGroups: grouped.groups,
       urineTotal: grouped.total,
@@ -864,7 +1016,10 @@ Page({
   },
 
   async onQuickUrineNormal() {
-    wx.showLoading({ title: '记录中...' });
+    if (!this.guardFamilyReady() || this._submitting) return;
+    this._submitting = true;
+    this.setData({ submitting: true });
+    wx.showLoading({ title: '记录中...', mask: true });
     try {
       await storage.addRecord({
         type: 'urine',
@@ -878,10 +1033,13 @@ Page({
       });
       wx.hideLoading();
       wx.showToast({ title: '已记录正常排尿', icon: 'success' });
-      this.loadData();
+      this.loadData({ force: true });
     } catch (err) {
       wx.hideLoading();
-      wx.showToast({ title: err.message || '记录失败', icon: 'none' });
+      wx.showToast({ title: (err && err.message) || '记录失败', icon: 'none' });
+    } finally {
+      this._submitting = false;
+      this.setData({ submitting: false });
     }
   },
 
@@ -930,26 +1088,89 @@ Page({
     }
   },
 
-  copyMedicalSummary() {
-    const hasRanged = this._rangedHealth && this._rangedHealth.length > 0;
-    const source = hasRanged ? this._rangedHealth : this._rawHealth || [];
-    const rangeLabel = hasRanged ? this.data.tempRangeLabel : '全部历史';
-    const rangeObj = hasRanged ? TEMP_RANGES.find((r) => r.key === this.data.tempRange) : null;
-    const cutoff = rangeObj && rangeObj.ms ? Date.now() - rangeObj.ms : 0;
+  openMedicalSummaryPreview(source, rangeLabel, cutoff) {
+    const allRecs = this._allRecords || [];
     const urines = (this._rawUrine || []).filter((u) => !cutoff || u.recordTime >= cutoff).slice(0, 10);
+    const stools = allRecs
+      .filter((r) => r && r.type === 'poop' && (!cutoff || r.recordTime >= cutoff))
+      .sort((a, b) => b.recordTime - a.recordTime)
+      .slice(0, 10);
+    const weightInfo = getLatestWeightKg(allRecs, this._baby);
+    const latestWeightText = weightInfo
+      ? `${weightInfo.weightKg}kg（${weightInfo.dateStr || weightInfo.source}）`
+      : '';
+    const allergySum = buildAllergySummary(allRecs, this._baby && this._baby.allergies);
+    const allergyText = allergySum && allergySum.summaryNamesText ? allergySum.summaryNamesText : '暂无记录';
+
     const summary = buildMedicalSummary(this._baby, source, {
       rangeLabel,
-      urineRecords: urines
+      urineRecords: urines,
+      stoolRecords: stools,
+      latestWeightText,
+      allergyText
     });
+    this._medicalSummaryOrigin = summary;
+    this._formSnapshot = '';
+    this.setData({
+      showModal: 'medicalSummary',
+      medicalSummaryText: summary,
+      medicalSummaryRangeLabel: rangeLabel
+    });
+  },
+
+  copyMedicalSummary() {
+    const ranged = this._rangedHealth || [];
+    const allHealth = this._rawHealth || [];
+    if (ranged.length > 0) {
+      const rangeObj = TEMP_RANGES.find((r) => r.key === this.data.tempRange);
+      const cutoff = rangeObj && rangeObj.ms ? Date.now() - rangeObj.ms : 0;
+      this.openMedicalSummaryPreview(ranged, this.data.tempRangeLabel, cutoff);
+      return;
+    }
+    if (allHealth.length === 0) {
+      wx.showToast({ title: '暂无体温或用药记录可导出', icon: 'none' });
+      return;
+    }
+    wx.showModal({
+      title: `${this.data.tempRangeLabel}暂无记录`,
+      content: `当前所选「${this.data.tempRangeLabel}」内没有体温或用药记录，是否改为导出全部历史病程摘要？`,
+      confirmText: '导出全部历史',
+      cancelText: '取消',
+      success: (res) => {
+        if (res.confirm) {
+          this.openMedicalSummaryPreview(allHealth, '全部历史', 0);
+        }
+      }
+    });
+  },
+
+  onMedicalSummaryInput(e) {
+    this.setData({ medicalSummaryText: e.detail.value });
+  },
+
+  onResetMedicalSummary() {
+    this.setData({ medicalSummaryText: this._medicalSummaryOrigin || '' });
+  },
+
+  confirmCopyMedicalSummary() {
+    const text = String(this.data.medicalSummaryText || '').trim();
+    if (!text) {
+      return wx.showToast({ title: '摘要内容不能为空', icon: 'none' });
+    }
     wx.setClipboardData({
-      data: summary,
+      data: text,
       success: () => {
-        wx.showToast({ title: `已复制${rangeLabel}病情摘要`, icon: 'none' });
+        wx.showToast({ title: `已复制${this.data.medicalSummaryRangeLabel}病情摘要`, icon: 'success' });
+        this.forceCloseModal();
+      },
+      fail: () => {
+        wx.showToast({ title: '复制失败，请长按文本框手动复制', icon: 'none' });
       }
     });
   },
 
   importStandardPlans() {
+    if (!this.guardFamilyReady()) return;
     const birthDate = this._baby && this._baby.birthDate;
     if (!birthDate) {
       return wx.showToast({ title: '请先在“家庭”页设置宝宝出生日期', icon: 'none' });
@@ -1074,22 +1295,25 @@ Page({
       createdAt: now
     }));
     this._submitting = true;
-    wx.showLoading({ title: '正在导入已选计划...' });
+    this.setData({ submitting: true });
+    wx.showLoading({ title: '正在导入已选计划...', mask: true });
     try {
       await storage.batchInitPlans(plans);
       wx.hideLoading();
-      this.setData({ showModal: '' });
+      this.forceCloseModal();
       wx.showToast({ title: `已导入 ${plans.length} 项计划`, icon: 'success' });
-      this.loadData();
+      this.loadData({ force: true });
     } catch (err) {
       wx.hideLoading();
       wx.showToast({ title: (err && err.message) || '导入失败', icon: 'none' });
     } finally {
       this._submitting = false;
+      this.setData({ submitting: false });
     }
   },
 
   openOptionalVaccineModal() {
+    if (!this.guardFamilyReady()) return;
     const now = Date.now();
     const existingSet = new Set((this._rawPlans || []).map((p) => String(p.title || '').trim()));
     const groupDoneMap = {};
@@ -1190,18 +1414,25 @@ Page({
   },
 
   openCompletePlanModal(e) {
+    if (!this.guardFamilyReady()) return;
     const id = e.currentTarget.dataset.id;
     const target = (this._rawPlans || []).find((p) => p._id === id);
     if (!target) return;
+    const completePlanForm = {
+      id: target._id,
+      category: target.category || '疫苗',
+      title: target.title || '',
+      doneDate: formatDate(Date.now()),
+      note: target.note || '',
+      weightKg: '',
+      heightCm: '',
+      headCm: ''
+    };
+    this._formSnapshot = JSON.stringify(completePlanForm);
     this.setData({
+      todayStr: formatDate(Date.now()),
       showModal: 'completePlan',
-      completePlanForm: {
-        id: target._id,
-        category: target.category || '疫苗',
-        title: target.title || '',
-        doneDate: formatDate(Date.now()),
-        note: target.note || ''
-      }
+      completePlanForm
     });
   },
 
@@ -1209,29 +1440,89 @@ Page({
     this.setData({ [`completePlanForm.${e.currentTarget.dataset.field}`]: e.detail.value });
   },
 
+  onGoGrowthFromComplete() {
+    wx.showModal({
+      title: '前往查看生长曲线？',
+      content: '当前未确认的儿保完成弹窗将会关闭，确定前往「喂养 → 生长曲线」吗？',
+      confirmText: '前往查看',
+      cancelText: '留在此页',
+      success: (res) => {
+        if (res.confirm) {
+          this.forceCloseModal();
+          app.globalData.openHealthTab = 'growth';
+          wx.switchTab({ url: '/pages/health/health' });
+        }
+      }
+    });
+  },
+
   async submitCompletePlan() {
-    if (this._submitting) return;
+    if (!this.guardFamilyReady() || this._submitting) return;
     const f = this.data.completePlanForm;
     if (!f.id) return;
+
+    const wRaw = String(f.weightKg || '').trim();
+    const hRaw = String(f.heightCm || '').trim();
+    const hdRaw = String(f.headCm || '').trim();
+    const hasGrowthInput = f.category === '体检' && Boolean(wRaw || hRaw || hdRaw);
+    const weightKg = wRaw ? Number(wRaw) : null;
+    const heightCm = hRaw ? Number(hRaw) : null;
+    const headCm = hdRaw ? Number(hdRaw) : null;
+    if (wRaw && (!Number.isFinite(weightKg) || weightKg <= 0 || weightKg > 50)) {
+      return wx.showToast({ title: '请填写有效的体重（0~50kg）', icon: 'none' });
+    }
+    if (hRaw && (!Number.isFinite(heightCm) || heightCm < 30 || heightCm > 160)) {
+      return wx.showToast({ title: '请填写有效的身高（30~160cm）', icon: 'none' });
+    }
+    if (hdRaw && (!Number.isFinite(headCm) || headCm < 20 || headCm > 70)) {
+      return wx.showToast({ title: '请填写有效的头围（20~70cm）', icon: 'none' });
+    }
+
+    const doneDate = f.doneDate || formatDate(Date.now());
     this._submitting = true;
+    this.setData({ submitting: true });
+    wx.showLoading({ title: '保存中...', mask: true });
     try {
       await storage.updatePlan({
         id: f.id,
         status: 'done',
-        doneDate: f.doneDate || formatDate(Date.now()),
+        doneDate,
         note: (f.note || '').trim()
       });
-      this.setData({ showModal: '' });
-      wx.showToast({ title: f.category === '体检' ? '已标记完成儿保' : '已标记完成接种', icon: 'success' });
-      await this.loadData();
+      if (hasGrowthInput) {
+        await storage.addRecord({
+          type: 'growth',
+          recordTime: parseDateTimeInputs(doneDate, '10:00'),
+          payload: {
+            weightKg,
+            heightCm,
+            headCm,
+            note: `${f.title} 儿保同步`
+          }
+        });
+      }
+      wx.hideLoading();
+      this.forceCloseModal();
+      wx.showToast({
+        title: hasGrowthInput
+          ? '已完成儿保并同步生长曲线'
+          : f.category === '体检'
+            ? '已标记完成儿保'
+            : '已标记完成接种',
+        icon: 'success'
+      });
+      await this.loadData({ force: true });
     } catch (err) {
+      wx.hideLoading();
       wx.showToast({ title: (err && err.message) || '操作失败', icon: 'none' });
     } finally {
       this._submitting = false;
+      this.setData({ submitting: false });
     }
   },
 
   async togglePlanStatus(e) {
+    if (!this.guardFamilyReady() || this._submitting) return;
     const id = e.currentTarget.dataset.id;
     const target = (this._rawPlans || []).find((p) => p._id === id);
     if (!id || !target) return;
@@ -1248,56 +1539,70 @@ Page({
       });
       if (!confirmed) return;
     }
+    this._submitting = true;
     try {
       await storage.togglePlan(id);
       wx.showToast({ title: target.status === 'done' ? '已恢复为待办' : '已标记完成', icon: 'success' });
-      this.loadData();
+      this.loadData({ force: true });
     } catch (err) {
       wx.showToast({ title: (err && err.message) || '操作失败', icon: 'none' });
+    } finally {
+      this._submitting = false;
     }
   },
 
   openEditPlan(e) {
+    if (!this.guardFamilyReady()) return;
     const id = e.currentTarget.dataset.id;
     const target = (this._rawPlans || []).find((p) => p._id === id);
     if (!target) return;
+    const planForm = {
+      category: target.category || '疫苗',
+      title: target.title || '',
+      dueDate: target.dueDate || formatDate(Date.now()),
+      status: target.status || 'pending',
+      doneDate: target.doneDate || '',
+      note: target.note || ''
+    };
+    this._formSnapshot = JSON.stringify(planForm);
     this.setData({
+      todayStr: formatDate(Date.now()),
       showModal: 'plan',
       editingPlanId: target._id,
-      planForm: {
-        category: target.category || '疫苗',
-        title: target.title || '',
-        dueDate: target.dueDate || formatDate(Date.now()),
-        status: target.status || 'pending',
-        doneDate: target.doneDate || '',
-        note: target.note || ''
-      }
+      planForm
     });
   },
 
   async onSetPlanNotice(e) {
+    if (!this.guardFamilyReady() || this._submitting) return;
     const id = e.currentTarget.dataset.id;
     const target = (this._rawPlans || []).find((p) => p._id === id);
     if (!target) return;
-    const payload = buildPlanCalendarPayload({
-      babyName: (this._baby && this._baby.name) || '',
-      category: target.category,
-      title: target.title,
-      dueDate: target.dueDate,
-      note: target.note,
-      advanceDays: 1
-    });
-    const res = await schedulePhoneNotification(payload);
-    if (res.ok) {
-      markNotified(`plan_due_${id}`);
-      wx.showToast({ title: '已设手机日历提醒', icon: 'success' });
-      this.processPlans();
-    } else if (res.message) {
-      wx.showToast({ title: res.message, icon: 'none' });
+    this._submitting = true;
+    try {
+      const payload = buildPlanCalendarPayload({
+        babyName: (this._baby && this._baby.name) || '',
+        category: target.category,
+        title: target.title,
+        dueDate: target.dueDate,
+        note: target.note,
+        advanceDays: 1
+      });
+      const res = await schedulePhoneNotification(payload, { scene: 'plan' });
+      if (res.ok) {
+        markNotified(getPlanNoticeKey(id, target.dueDate));
+        wx.showToast({ title: '已设手机日历提醒', icon: 'success' });
+        this.processPlans();
+      } else if (!res.cancelled && res.message) {
+        wx.showToast({ title: res.message, icon: 'none' });
+      }
+    } finally {
+      this._submitting = false;
     }
   },
 
   confirmDeletePlan(e) {
+    if (!this.guardFamilyReady() || this._submitting) return;
     const id = e.currentTarget.dataset.id;
     if (!id) return;
     wx.showModal({
@@ -1305,22 +1610,26 @@ Page({
       content: '删除后全家成员都将移除该条提醒。',
       confirmColor: '#E55B5B',
       success: async (res) => {
-        if (!res.confirm) return;
-        wx.showLoading({ title: '删除中...' });
+        if (!res.confirm || this._submitting) return;
+        this._submitting = true;
+        wx.showLoading({ title: '删除中...', mask: true });
         try {
           await storage.deletePlan(id);
           wx.hideLoading();
           wx.showToast({ title: '已删除计划', icon: 'success' });
-          this.loadData();
+          this.loadData({ force: true });
         } catch (err) {
           wx.hideLoading();
           wx.showToast({ title: (err && err.message) || '删除失败，请重试', icon: 'none' });
+        } finally {
+          this._submitting = false;
         }
       }
     });
   },
 
   confirmDeleteRecord(e) {
+    if (!this.guardFamilyReady() || this._submitting) return;
     const id = e.currentTarget.dataset.id;
     if (!id) return;
     const target = (this._allRecords || []).find((r) => r._id === id);
@@ -1333,15 +1642,19 @@ Page({
     const isCombined = Boolean(hasTempOrSym && hasMed);
 
     const doDeleteWhole = async () => {
-      wx.showLoading({ title: '删除中...' });
+      if (this._submitting) return;
+      this._submitting = true;
+      wx.showLoading({ title: '删除中...', mask: true });
       try {
         await storage.deleteRecord(id);
         wx.hideLoading();
         wx.showToast({ title: '已删除', icon: 'success' });
-        this.loadData();
+        this.loadData({ force: true });
       } catch (err) {
         wx.hideLoading();
         wx.showToast({ title: (err && err.message) || '删除失败，请重试', icon: 'none' });
+      } finally {
+        this._submitting = false;
       }
     };
 
@@ -1383,7 +1696,7 @@ Page({
                 title: fromMedicine ? '已清除用药，体温已保留' : '已清除体温，用药已保留',
                 icon: 'success'
               });
-              this.loadData();
+              this.loadData({ force: true });
             } catch (err) {
               wx.hideLoading();
               wx.showToast({ title: (err && err.message) || '操作失败，请重试', icon: 'none' });
@@ -1414,105 +1727,150 @@ Page({
     });
   },
 
+  getModalFormSnapshot(modalType) {
+    const d = this.data || {};
+    if (modalType === 'plan') return JSON.stringify(d.planForm || {});
+    if (modalType === 'completePlan') return JSON.stringify(d.completePlanForm || {});
+    if (modalType === 'visit') return JSON.stringify(d.visitForm || {});
+    if (modalType === 'temp') return JSON.stringify(d.tempForm || {});
+    if (modalType === 'medicine') return JSON.stringify(d.medicineForm || {});
+    if (modalType === 'urine') return JSON.stringify(d.urineForm || {});
+    return '';
+  },
+
+  hasUnsavedModalChanges() {
+    const m = this.data.showModal;
+    if (!m || !this._formSnapshot) return false;
+    return this.getModalFormSnapshot(m) !== this._formSnapshot;
+  },
+
+  forceCloseModal() {
+    if (this._hospitalBlurTimer) {
+      clearTimeout(this._hospitalBlurTimer);
+      this._hospitalBlurTimer = null;
+    }
+    this._formSnapshot = '';
+    this.setData({ showModal: '', editingPlanId: '', editingRecordId: '', showHospitalDropdown: false }, () => {
+      if (this.data.activeTab === 'temp') {
+        this.renderTempCanvas();
+      }
+    });
+  },
+
   openModal(e) {
+    if (!this.guardFamilyReady()) return;
     const type = e.currentTarget.dataset.type;
     const now = Date.now();
     const today = formatDate(now);
     const nowTime = formatTime(now);
+    this.setData({ todayStr: today });
 
     if (type === 'plan') {
       const presetCat = e.currentTarget.dataset.category || (this.data.activeTab === 'checkup' ? '体检' : '疫苗');
+      const planForm = {
+        category: presetCat,
+        title: '',
+        dueDate: formatDate(now + 7 * 86400000),
+        status: 'pending',
+        doneDate: today,
+        note: ''
+      };
+      this._formSnapshot = JSON.stringify(planForm);
       this.setData({
         showModal: 'plan',
         editingPlanId: '',
-        planForm: {
-          category: presetCat,
-          title: '',
-          dueDate: formatDate(now + 7 * 86400000),
-          status: 'pending',
-          doneDate: '',
-          note: ''
-        }
+        planForm
       });
     } else if (type === 'visit') {
+      const visitForm = {
+        hospital: '',
+        department: '儿内科',
+        diagnosis: '',
+        note: '',
+        date: today,
+        time: nowTime,
+        photos: [],
+        followUpDate: '',
+        syncFollowUpTodo: true
+      };
+      this._editingVisitOrigFollowUp = '';
+      this._editingVisitOrigHospital = '';
+      this._formSnapshot = JSON.stringify(visitForm);
       this.setData({
         showModal: 'visit',
         editingRecordId: '',
         showHospitalDropdown: false,
         filteredHospitals: this.data.hospitalHistory || [],
-        visitForm: {
-          hospital: '',
-          department: '儿内科',
-          diagnosis: '',
-          note: '',
-          date: today,
-          time: nowTime,
-          photos: [],
-          followUpDate: '',
-          syncFollowUpTodo: true
-        }
+        visitForm
       });
     } else if (type === 'temp') {
+      const tempForm = {
+        temperature: '37.2',
+        tempMethod: '耳温',
+        symptoms: [],
+        otherSymptom: '',
+        note: '',
+        date: today,
+        time: nowTime,
+        withMedicine: false,
+        preset: '',
+        medicine: '',
+        dosage: '',
+        remindHours: 0,
+        customRemindHours: '',
+        nextRemindPreview: '',
+        syncPhoneNotice: false
+      };
+      this._formSnapshot = JSON.stringify(tempForm);
       this.setData({
         showModal: 'temp',
         editingRecordId: '',
         tempSymptomMap: {},
         tempDosageHint: null,
-        tempForm: {
-          temperature: '37.2',
-          tempMethod: '耳温',
-          symptoms: [],
-          otherSymptom: '',
-          note: '',
-          date: today,
-          time: nowTime,
-          withMedicine: false,
-          preset: '',
-          medicine: '',
-          dosage: '',
-          remindHours: 0,
-          customRemindHours: '',
-          nextRemindPreview: '',
-          syncPhoneNotice: false
-        }
+        tempForm
       });
     } else if (type === 'medicine') {
+      const medicineForm = {
+        preset: '',
+        medicine: '',
+        dosage: '',
+        temperature: '',
+        tempMethod: '耳温',
+        remindHours: 0,
+        customRemindHours: '',
+        nextRemindPreview: '',
+        syncPhoneNotice: true,
+        note: '',
+        date: today,
+        time: nowTime
+      };
+      this._formSnapshot = JSON.stringify(medicineForm);
       this.setData({
         showModal: 'medicine',
         editingRecordId: '',
         medicineDosageHint: null,
-        medicineForm: {
-          preset: '',
-          medicine: '',
-          dosage: '',
-          temperature: '',
-          tempMethod: '耳温',
-          remindHours: 0,
-          customRemindHours: '',
-          nextRemindPreview: '',
-          syncPhoneNotice: true,
-          note: '',
-          date: today,
-          time: nowTime
-        }
+        medicineForm
       });
     } else if (type === 'urine') {
+      const urineForm = {
+        volume: '正常',
+        color: '正常浅黄',
+        state: '无异常',
+        note: '',
+        date: today,
+        time: nowTime
+      };
+      this._formSnapshot = JSON.stringify(urineForm);
       this.setData({
         showModal: 'urine',
         editingRecordId: '',
-        urineForm: {
-          volume: '正常',
-          color: '正常浅黄',
-          state: '无异常',
-          note: '',
-          date: today,
-          time: nowTime
-        }
+        urineForm
       });
     }
   },
 
   openEditRecord(e) {
+    if (!this.guardFamilyReady()) return;
     const id = e.currentTarget.dataset.id;
     const mode = e.currentTarget.dataset.mode; // 'visit' | 'temp' | 'medicine' | 'urine'
     const target = (this._allRecords || []).find((r) => r._id === id);
@@ -1521,25 +1879,30 @@ Page({
     const date = formatDate(target.recordTime);
     const time = formatTime(target.recordTime);
     const presetNames = (this.data.medicinePresetItems || []).map((it) => it.name);
+    this.setData({ todayStr: formatDate(Date.now()) });
 
     if (mode === 'visit') {
       const photos = Array.isArray(p.photos) ? p.photos.slice() : [];
+      const visitForm = {
+        hospital: p.hospital || '',
+        department: p.department || '儿内科',
+        diagnosis: p.diagnosis || '',
+        note: p.note || '',
+        date,
+        time,
+        photos,
+        followUpDate: p.followUpDate || '',
+        syncFollowUpTodo: false
+      };
+      this._editingVisitOrigFollowUp = p.followUpDate || '';
+      this._editingVisitOrigHospital = p.hospital || '';
+      this._formSnapshot = JSON.stringify(visitForm);
       this.setData({
         showModal: 'visit',
         editingRecordId: target._id,
         showHospitalDropdown: false,
         filteredHospitals: this.data.hospitalHistory || [],
-        visitForm: {
-          hospital: p.hospital || '',
-          department: p.department || '儿内科',
-          diagnosis: p.diagnosis || '',
-          note: p.note || '',
-          date,
-          time,
-          photos,
-          followUpDate: p.followUpDate || '',
-          syncFollowUpTodo: false
-        }
+        visitForm
       });
       this.resolveVisitPhotoUrls(photos);
     } else if (mode === 'temp') {
@@ -1559,114 +1922,150 @@ Page({
       const symMap = {};
       stdSyms.forEach((s) => { symMap[s] = true; });
       const rHours = Number(p.remindIntervalHours) || 0;
+      const tempForm = {
+        temperature: p.temperature ? Number(p.temperature).toFixed(1) : '',
+        tempMethod: p.tempMethod || '耳温',
+        symptoms: stdSyms,
+        otherSymptom: customSyms.join('、'),
+        note: p.note || '',
+        date,
+        time,
+        withMedicine: Boolean(med),
+        preset: matchedPreset,
+        medicine: med,
+        dosage: p.dosage || '',
+        remindHours: rHours,
+        customRemindHours: rHours > 0 ? String(rHours) : '',
+        nextRemindPreview: formatNextRemindPreview(date, time, rHours),
+        syncPhoneNotice: false
+      };
+      this._formSnapshot = JSON.stringify(tempForm);
       this.setData({
         showModal: 'temp',
         editingRecordId: target._id,
         tempSymptomMap: symMap,
         tempDosageHint: buildAntipyreticDosageHint(med, this._allRecords, this._baby),
-        tempForm: {
-          temperature: p.temperature ? Number(p.temperature).toFixed(1) : '',
-          tempMethod: p.tempMethod || '耳温',
-          symptoms: stdSyms,
-          otherSymptom: customSyms.join('、'),
-          note: p.note || '',
-          date,
-          time,
-          withMedicine: Boolean(med),
-          preset: matchedPreset,
-          medicine: med,
-          dosage: p.dosage || '',
-          remindHours: rHours,
-          customRemindHours: rHours > 0 ? String(rHours) : '',
-          nextRemindPreview: formatNextRemindPreview(date, time, rHours),
-          syncPhoneNotice: false
-        }
+        tempForm
       });
     } else if (mode === 'medicine') {
       const med = p.medicine || '';
       const matchedPreset = presetNames.includes(med) ? med : '';
       const rHours = Number(p.remindIntervalHours) || 0;
+      const medicineForm = {
+        preset: matchedPreset,
+        medicine: med,
+        dosage: p.dosage || '',
+        temperature: p.temperature ? Number(p.temperature).toFixed(1) : '',
+        tempMethod: p.tempMethod || '耳温',
+        remindHours: rHours,
+        customRemindHours: rHours > 0 ? String(rHours) : '',
+        nextRemindPreview: formatNextRemindPreview(date, time, rHours),
+        syncPhoneNotice: false,
+        note: p.note || '',
+        date,
+        time
+      };
+      this._formSnapshot = JSON.stringify(medicineForm);
       this.setData({
         showModal: 'medicine',
         editingRecordId: target._id,
         medicineDosageHint: buildAntipyreticDosageHint(med, this._allRecords, this._baby),
-        medicineForm: {
-          preset: matchedPreset,
-          medicine: med,
-          dosage: p.dosage || '',
-          temperature: p.temperature ? Number(p.temperature).toFixed(1) : '',
-          tempMethod: p.tempMethod || '耳温',
-          remindHours: rHours,
-          customRemindHours: rHours > 0 ? String(rHours) : '',
-          nextRemindPreview: formatNextRemindPreview(date, time, rHours),
-          syncPhoneNotice: false,
-          note: p.note || '',
-          date,
-          time
-        }
+        medicineForm
       });
     } else if (mode === 'urine') {
+      const urineForm = {
+        volume: p.volume || '正常',
+        color: p.color || '正常浅黄',
+        state: p.state || '无异常',
+        note: p.note || '',
+        date,
+        time
+      };
+      this._formSnapshot = JSON.stringify(urineForm);
       this.setData({
         showModal: 'urine',
         editingRecordId: target._id,
-        urineForm: {
-          volume: p.volume || '正常',
-          color: p.color || '正常浅黄',
-          state: p.state || '无异常',
-          note: p.note || '',
-          date,
-          time
-        }
+        urineForm
       });
     }
   },
 
   closeModal() {
-    this.setData({ showModal: '', editingPlanId: '', editingRecordId: '' }, () => {
-      if (this.data.activeTab === 'temp') {
-        this.renderTempCanvas();
-      }
-    });
+    if (this.hasUnsavedModalChanges()) {
+      wx.showModal({
+        title: '放弃未保存的内容？',
+        content: '当前表单已有修改，关闭后将不会保存。',
+        confirmText: '放弃并关闭',
+        confirmColor: '#D64545',
+        cancelText: '继续填写',
+        success: (res) => {
+          if (res.confirm) {
+            this.forceCloseModal();
+          }
+        }
+      });
+      return;
+    }
+    this.forceCloseModal();
   },
   noop() {},
 
   // ---- 疫苗 / 儿保表单 ----
   onPlanCategory(e) { this.setData({ 'planForm.category': e.currentTarget.dataset.val }); },
+  onPlanStatus(e) {
+    const val = e.currentTarget.dataset.val === 'done' ? 'done' : 'pending';
+    const updates = { 'planForm.status': val };
+    if (val === 'done' && !this.data.planForm.doneDate) {
+      updates['planForm.doneDate'] = formatDate(Date.now());
+    }
+    this.setData(updates);
+  },
   onPlanInput(e) { this.setData({ [`planForm.${e.currentTarget.dataset.field}`]: e.detail.value }); },
   async submitPlan() {
-    if (this._submitting) return;
+    if (!this.guardFamilyReady() || this._submitting) return;
     const f = this.data.planForm;
     if (!f.title.trim()) return wx.showToast({ title: '请填写计划名称', icon: 'none' });
+    const isDone = f.status === 'done';
+    const doneDate = isDone ? (f.doneDate || formatDate(Date.now())) : '';
+    const dueDate = isDone && !this.data.editingPlanId ? doneDate : f.dueDate;
     this._submitting = true;
+    this.setData({ submitting: true });
+    wx.showLoading({ title: '保存中...', mask: true });
     try {
       if (this.data.editingPlanId) {
         const patch = {
           id: this.data.editingPlanId,
           category: f.category,
           title: f.title.trim(),
-          dueDate: f.dueDate,
+          dueDate,
           note: f.note.trim()
         };
-        if (f.status === 'done' && f.doneDate) {
-          patch.doneDate = f.doneDate;
+        if (isDone && doneDate) {
+          patch.doneDate = doneDate;
         }
         await storage.updatePlan(patch);
+        wx.hideLoading();
         wx.showToast({ title: '计划已更新', icon: 'success' });
       } else {
         await storage.addPlan({
           category: f.category,
           title: f.title.trim(),
-          dueDate: f.dueDate,
+          dueDate,
+          status: isDone ? 'done' : 'pending',
+          doneDate,
           note: f.note.trim()
         });
-        wx.showToast({ title: '已添加提醒', icon: 'success' });
+        wx.hideLoading();
+        wx.showToast({ title: isDone ? '已保存补录记录' : '已添加提醒', icon: 'success' });
       }
-      this.setData({ showModal: '', editingPlanId: '' });
-      await this.loadData();
+      this.forceCloseModal();
+      await this.loadData({ force: true });
     } catch (err) {
+      wx.hideLoading();
       wx.showToast({ title: (err && err.message) || '保存失败', icon: 'none' });
     } finally {
       this._submitting = false;
+      this.setData({ submitting: false });
     }
   },
 
@@ -1693,22 +2092,51 @@ Page({
   },
 
   goGrowthFromDosage() {
-    this.setData({ showModal: '' });
-    app.globalData.openHealthTab = 'growth';
-    wx.switchTab({ url: '/pages/health/health' });
+    wx.showModal({
+      title: '前往录入宝宝最新体重？',
+      content: '跳转后当前未保存的表单内容将会清空，确定前往「喂养 → 生长曲线」吗？',
+      confirmText: '前往录入',
+      cancelText: '留在此页',
+      success: (res) => {
+        if (res.confirm) {
+          this.forceCloseModal();
+          app.globalData.openHealthTab = 'growth';
+          wx.switchTab({ url: '/pages/health/health' });
+        }
+      }
+    });
+  },
+
+  onHospitalOptionTouchStart() {
+    if (this._hospitalBlurTimer) {
+      clearTimeout(this._hospitalBlurTimer);
+      this._hospitalBlurTimer = null;
+    }
   },
 
   onHospitalBlur() {
-    setTimeout(() => {
+    if (this._hospitalBlurTimer) {
+      clearTimeout(this._hospitalBlurTimer);
+    }
+    this._hospitalBlurTimer = setTimeout(() => {
+      this._hospitalBlurTimer = null;
       if (this.data.showHospitalDropdown) {
         this.setData({ showHospitalDropdown: false });
       }
-    }, 180);
+    }, 260);
   },
 
   // ---- 就诊表单与照片 ----
   onVisitSelectDept(e) { this.setData({ 'visitForm.department': e.currentTarget.dataset.val }); },
-  onVisitInput(e) { this.setData({ [`visitForm.${e.currentTarget.dataset.field}`]: e.detail.value }); },
+  onVisitInput(e) {
+    const field = e.currentTarget.dataset.field;
+    const val = e.detail.value;
+    const updates = { [`visitForm.${field}`]: val };
+    if (field === 'followUpDate' && val && this.data.editingRecordId && val !== this._editingVisitOrigFollowUp) {
+      updates['visitForm.syncFollowUpTodo'] = true;
+    }
+    this.setData(updates);
+  },
   onVisitHospitalInput(e) {
     const val = e.detail.value || '';
     const kw = val.trim().toLowerCase();
@@ -1723,6 +2151,10 @@ Page({
     });
   },
   onHospitalFocus() {
+    if (this._hospitalBlurTimer) {
+      clearTimeout(this._hospitalBlurTimer);
+      this._hospitalBlurTimer = null;
+    }
     const history = this.data.hospitalHistory || [];
     if (history.length === 0) return;
     const kw = (this.data.visitForm.hospital || '').trim().toLowerCase();
@@ -1737,6 +2169,10 @@ Page({
     }
   },
   onToggleHospitalDropdown() {
+    if (this._hospitalBlurTimer) {
+      clearTimeout(this._hospitalBlurTimer);
+      this._hospitalBlurTimer = null;
+    }
     const history = this.data.hospitalHistory || [];
     if (history.length === 0) return;
     const nextOpen = !this.data.showHospitalDropdown;
@@ -1746,6 +2182,10 @@ Page({
     });
   },
   onSelectHistoryHospital(e) {
+    if (this._hospitalBlurTimer) {
+      clearTimeout(this._hospitalBlurTimer);
+      this._hospitalBlurTimer = null;
+    }
     const val = e.currentTarget.dataset.val || '';
     this.setData({
       'visitForm.hospital': val,
@@ -1829,7 +2269,11 @@ Page({
 
     if (!storage.isCloudMode()) {
       if (!opts.silentLocalDemo) {
-        wx.showToast({ title: '开通云开发后可自动提炼诊断与用药，也可点“粘贴提炼”', icon: 'none', duration: 2600 });
+        wx.showToast({
+          title: '当前暂未开启照片自动识字，可长按原图提取文字后点“粘贴并提炼”',
+          icon: 'none',
+          duration: 2800
+        });
       }
       return;
     }
@@ -1946,7 +2390,7 @@ Page({
   },
 
   async submitVisit() {
-    if (this._submitting) return;
+    if (!this.guardFamilyReady() || this._submitting) return;
     const f = this.data.visitForm;
     if (!f.hospital.trim()) return wx.showToast({ title: '请填写就诊医院', icon: 'none' });
     const recordTime = parseDateTimeInputs(f.date, f.time);
@@ -1959,38 +2403,75 @@ Page({
       photos: Array.isArray(f.photos) ? f.photos.slice(0, 3) : []
     };
 
+    const syncFollowUpReminder = async () => {
+      const targetTitle = `复诊提醒：${payload.hospital}（${payload.department}）`;
+      const existingTodos = await storage.listTodos().catch(() => []);
+      const alreadySame = (existingTodos || []).find(
+        (t) => !t.done && t.category === 'memo' && t.title === targetTitle && t.dueDate === payload.followUpDate
+      );
+      if (alreadySame) return false;
+      if (this.data.editingRecordId && this._editingVisitOrigFollowUp) {
+        const oldTitlePrefix = `复诊提醒：${this._editingVisitOrigHospital || payload.hospital}`;
+        const staleTodo = (existingTodos || []).find(
+          (t) =>
+            !t.done &&
+            t.category === 'memo' &&
+            String(t.title || '').startsWith(oldTitlePrefix) &&
+            t.dueDate === this._editingVisitOrigFollowUp
+        );
+        if (staleTodo && staleTodo._id && storage.deleteTodo) {
+          await storage.deleteTodo(staleTodo._id).catch(() => {});
+        }
+      }
+      await storage.addTodo({
+        category: 'memo',
+        title: targetTitle,
+        dueDate: payload.followUpDate,
+        urgent: true,
+        note: payload.diagnosis || payload.note || '按医嘱按时复诊'
+      });
+      return true;
+    };
+
     this._submitting = true;
+    this.setData({ submitting: true });
+    wx.showLoading({ title: '保存中...', mask: true });
     try {
+      let syncedTodo = false;
       if (this.data.editingRecordId) {
         await storage.updateRecord({
           id: this.data.editingRecordId,
           recordTime,
           payload
         });
-        wx.showToast({ title: '就诊记录已更新', icon: 'success' });
+        if (payload.followUpDate && f.syncFollowUpTodo) {
+          syncedTodo = await syncFollowUpReminder();
+        }
+        wx.hideLoading();
+        wx.showToast({
+          title: syncedTodo ? '已更新并同步复诊待办' : '就诊记录已更新',
+          icon: 'success'
+        });
       } else {
         await storage.addRecord({ type: 'visit', recordTime, payload });
         if (payload.followUpDate && f.syncFollowUpTodo) {
-          await storage.addTodo({
-            category: 'memo',
-            title: `复诊提醒：${payload.hospital}（${payload.department}）`,
-            dueDate: payload.followUpDate,
-            urgent: true,
-            note: payload.diagnosis || payload.note || '按医嘱按时复诊'
-          });
+          syncedTodo = await syncFollowUpReminder();
         }
+        wx.hideLoading();
         wx.showToast({
-          title: payload.followUpDate && f.syncFollowUpTodo ? '已保存并添加复诊待办' : '已保存就诊记录',
+          title: syncedTodo ? '已保存并添加复诊待办' : '已保存就诊记录',
           icon: 'success'
         });
       }
 
-      this.setData({ showModal: '', editingRecordId: '' });
-      await this.loadData();
+      this.forceCloseModal();
+      await this.loadData({ force: true });
     } catch (err) {
+      wx.hideLoading();
       wx.showToast({ title: (err && err.message) || '保存失败', icon: 'none' });
     } finally {
       this._submitting = false;
+      this.setData({ submitting: false });
     }
   },
 
@@ -2048,9 +2529,8 @@ Page({
   onTempSelectMedicine(e) {
     const preset = e.currentTarget.dataset.val;
     const nextPreset = this.data.tempForm.preset === preset ? '' : preset;
-    const isIbuprofen = /布洛芬|美林/.test(nextPreset);
-    const isAcetaminophen = /对乙酰|泰诺林/.test(nextPreset);
-    const hours = isIbuprofen ? 6 : isAcetaminophen ? 4 : 0;
+    const drug = identifyAntipyretic(nextPreset);
+    const hours = drug ? drug.minHours : 0;
     this.setData({
       'tempForm.preset': nextPreset,
       'tempForm.medicine': nextPreset,
@@ -2063,21 +2543,35 @@ Page({
   },
   onTempRemindInterval(e) {
     const hours = Number(e.currentTarget.dataset.hours) || 0;
-    this.setData({
+    const prevHours = Number(this.data.tempForm.remindHours) || 0;
+    const updates = {
       'tempForm.remindHours': hours,
       'tempForm.customRemindHours': hours > 0 ? String(hours) : '',
       'tempForm.nextRemindPreview': formatNextRemindPreview(this.data.tempForm.date, this.data.tempForm.time, hours)
-    });
+    };
+    if (hours > 0 && prevHours === 0) {
+      updates['tempForm.syncPhoneNotice'] = true;
+    } else if (hours === 0) {
+      updates['tempForm.syncPhoneNotice'] = false;
+    }
+    this.setData(updates);
   },
   onTempCustomRemindInput(e) {
     const raw = String(e.detail.value || '').trim();
     const num = Number(raw);
     const hours = raw && !isNaN(num) && num > 0 ? Math.min(168, num) : 0;
-    this.setData({
+    const prevHours = Number(this.data.tempForm.remindHours) || 0;
+    const updates = {
       'tempForm.customRemindHours': raw,
       'tempForm.remindHours': hours,
       'tempForm.nextRemindPreview': formatNextRemindPreview(this.data.tempForm.date, this.data.tempForm.time, hours)
-    });
+    };
+    if (hours > 0 && prevHours === 0) {
+      updates['tempForm.syncPhoneNotice'] = true;
+    } else if (hours === 0) {
+      updates['tempForm.syncPhoneNotice'] = false;
+    }
+    this.setData(updates);
   },
   onTempSyncSwitch(e) {
     this.setData({ 'tempForm.syncPhoneNotice': Boolean(e.detail.value) });
@@ -2191,6 +2685,8 @@ Page({
     };
 
     this._submitting = true;
+    this.setData({ submitting: true });
+    wx.showLoading({ title: '保存中...', mask: true });
     try {
       let saved = null;
       let toastTitle = med ? '已记录体温与用药' : '已记录体温观察';
@@ -2211,22 +2707,41 @@ Page({
           alarmOffsetMin: 0
         });
         const [res] = await Promise.all([
-          schedulePhoneNotification(calPayload),
+          schedulePhoneNotification(calPayload, { scene: 'medicine' }),
           requestOptionalSubscribeNotice()
         ]);
         if (res.ok) {
-          if (saved && saved._id) markNotified(`med_next_${saved._id}`);
+          const recId = (saved && saved._id) || this.data.editingRecordId;
+          if (recId) markNotified(getMedNoticeKey(recId, nextRemindAt));
           toastTitle = '已记体温用药并设手机通知';
         }
       }
 
-      this.setData({ showModal: '', editingRecordId: '' });
-      wx.showToast({ title: toastTitle, icon: 'success' });
-      await this.loadData();
+      // 若补录的体温早于当前筛选范围，自动切换至能展示该记录的范围并提示
+      const curRangeObj = TEMP_RANGES.find((r) => r.key === this.data.tempRange);
+      const ageMs = Date.now() - recordTime;
+      if (curRangeObj && curRangeObj.ms > 0 && ageMs > curRangeObj.ms) {
+        const nextRangeObj =
+          ageMs <= 3 * 86400000
+            ? TEMP_RANGES[1]
+            : ageMs <= 7 * 86400000
+              ? TEMP_RANGES[2]
+              : TEMP_RANGES[3];
+        this._userPickedTempRange = true;
+        this.setData({ tempRange: nextRangeObj.key, tempRangeLabel: nextRangeObj.label });
+        toastTitle = `已保存，已切至「${nextRangeObj.label}」查看`;
+      }
+
+      wx.hideLoading();
+      this.forceCloseModal();
+      wx.showToast({ title: toastTitle, icon: 'none' });
+      await this.loadData({ force: true });
     } catch (err) {
+      wx.hideLoading();
       wx.showToast({ title: (err && err.message) || '保存失败', icon: 'none' });
     } finally {
       this._submitting = false;
+      this.setData({ submitting: false });
     }
   },
 
@@ -2234,9 +2749,8 @@ Page({
   onSelectMedicine(e) {
     const preset = e.currentTarget.dataset.val;
     const nextPreset = this.data.medicineForm.preset === preset ? '' : preset;
-    const isIbuprofen = /布洛芬|美林/.test(nextPreset);
-    const isAcetaminophen = /对乙酰|泰诺林/.test(nextPreset);
-    const hours = isIbuprofen ? 6 : isAcetaminophen ? 4 : 0;
+    const drug = identifyAntipyretic(nextPreset);
+    const hours = drug ? drug.minHours : 0;
     this.setData({
       'medicineForm.preset': nextPreset,
       'medicineForm.medicine': nextPreset,
@@ -2330,6 +2844,8 @@ Page({
     };
 
     this._submitting = true;
+    this.setData({ submitting: true });
+    wx.showLoading({ title: '保存中...', mask: true });
     try {
       let saved = null;
       let toastTitle = '已记录用药';
@@ -2350,12 +2866,13 @@ Page({
           alarmOffsetMin: 0
         });
         const [res] = await Promise.all([
-          schedulePhoneNotification(calPayload),
+          schedulePhoneNotification(calPayload, { scene: 'medicine' }),
           requestOptionalSubscribeNotice()
         ]);
         if (res.ok) {
-          if (saved && saved._id) {
-            markNotified(`med_next_${saved._id}`);
+          const recId = (saved && saved._id) || this.data.editingRecordId;
+          if (recId) {
+            markNotified(getMedNoticeKey(recId, nextRemindAt));
           }
           toastTitle = '已记用药并设好手机通知';
         } else if (res.unsupported) {
@@ -2363,13 +2880,16 @@ Page({
         }
       }
 
-      this.setData({ showModal: '', editingRecordId: '' });
+      wx.hideLoading();
+      this.forceCloseModal();
       wx.showToast({ title: toastTitle, icon: 'success' });
-      await this.loadData();
+      await this.loadData({ force: true });
     } catch (err) {
+      wx.hideLoading();
       wx.showToast({ title: (err && err.message) || '保存失败', icon: 'none' });
     } finally {
       this._submitting = false;
+      this.setData({ submitting: false });
     }
   },
 
@@ -2381,7 +2901,7 @@ Page({
     this.setData({ [`urineForm.${e.currentTarget.dataset.field}`]: e.detail.value });
   },
   async submitUrine() {
-    if (this._submitting) return;
+    if (!this.guardFamilyReady() || this._submitting) return;
     const f = this.data.urineForm;
     const recordTime = parseDateTimeInputs(f.date, f.time);
     const payload = {
@@ -2391,43 +2911,56 @@ Page({
       note: (f.note || '').trim()
     };
     this._submitting = true;
+    this.setData({ submitting: true });
+    wx.showLoading({ title: '保存中...', mask: true });
     try {
       if (this.data.editingRecordId) {
         await storage.updateRecord({ id: this.data.editingRecordId, recordTime, payload });
+        wx.hideLoading();
         wx.showToast({ title: '尿量记录已更新', icon: 'success' });
       } else {
         await storage.addRecord({ type: 'urine', recordTime, payload });
+        wx.hideLoading();
         wx.showToast({ title: '已记录尿量', icon: 'success' });
       }
-      this.setData({ showModal: '', editingRecordId: '' });
-      await this.loadData();
+      this.forceCloseModal();
+      await this.loadData({ force: true });
     } catch (err) {
+      wx.hideLoading();
       wx.showToast({ title: (err && err.message) || '保存失败', icon: 'none' });
     } finally {
       this._submitting = false;
+      this.setData({ submitting: false });
     }
   },
 
   async onSetMedicineCardNotice(e) {
+    if (!this.guardFamilyReady() || this._submitting) return;
     const { id, medicine, dosage, remindat, note } = e.currentTarget.dataset;
-    const calPayload = buildMedicineCalendarPayload({
-      babyName: (this._baby && this._baby.name) || '',
-      medicine,
-      dosage,
-      remindAt: Number(remindat) || Date.now() + 3600000,
-      note,
-      alarmOffsetMin: 0
-    });
-    const [res] = await Promise.all([
-      schedulePhoneNotification(calPayload),
-      requestOptionalSubscribeNotice()
-    ]);
-    if (res.ok) {
-      markNotified(`med_next_${id}`);
-      wx.showToast({ title: '已添加到手机通知', icon: 'success' });
-      this.loadData();
-    } else if (res.message) {
-      wx.showToast({ title: res.message, icon: 'none' });
+    const remindAtNum = Number(remindat) || Date.now() + 3600000;
+    this._submitting = true;
+    try {
+      const calPayload = buildMedicineCalendarPayload({
+        babyName: (this._baby && this._baby.name) || '',
+        medicine,
+        dosage,
+        remindAt: remindAtNum,
+        note,
+        alarmOffsetMin: 0
+      });
+      const [res] = await Promise.all([
+        schedulePhoneNotification(calPayload, { scene: 'medicine' }),
+        requestOptionalSubscribeNotice()
+      ]);
+      if (res.ok) {
+        markNotified(getMedNoticeKey(id, remindAtNum));
+        wx.showToast({ title: '已添加到手机通知', icon: 'success' });
+        this.processHealthAndMedicineRecords();
+      } else if (!res.cancelled && res.message) {
+        wx.showToast({ title: res.message, icon: 'none' });
+      }
+    } finally {
+      this._submitting = false;
     }
   }
 });

@@ -5,24 +5,42 @@ const { identifyAntipyretic } = require('./reminders');
 /**
  * 获取宝宝最新体重（优先取最近一次生长测量，兜底取出生体重）
  */
-function getLatestWeightKg(records, baby) {
+function getLatestWeightKg(records, baby, nowTs) {
+  const now = nowTs || Date.now();
   const list = (records || [])
     .filter((r) => r && r.type === 'growth' && r.payload && Number(r.payload.weightKg) > 0)
     .slice()
     .sort((a, b) => (Number(b.recordTime) || 0) - (Number(a.recordTime) || 0));
   if (list.length > 0) {
     const latest = list[0];
+    const ts = Number(latest.recordTime) || 0;
+    const ageDays = ts > 0 ? Math.max(0, Math.floor((now - ts) / 86400000)) : 0;
     return {
       weightKg: Number(latest.payload.weightKg),
       dateStr: formatDate(latest.recordTime),
+      recordTime: ts,
+      ageDays,
+      isStale: ageDays > 60,
       source: '测量记录'
     };
   }
   const birthW = Number(baby && baby.birthWeightKg);
   if (birthW > 0) {
+    const bDate = (baby && baby.birthDate) || '';
+    let ageDays = 999;
+    if (bDate) {
+      const parts = String(bDate).split('-').map(Number);
+      if (parts.length === 3 && !parts.some(isNaN)) {
+        const bTs = new Date(parts[0], parts[1] - 1, parts[2]).getTime();
+        ageDays = Math.max(0, Math.floor((now - bTs) / 86400000));
+      }
+    }
     return {
       weightKg: birthW,
-      dateStr: (baby && baby.birthDate) || '',
+      dateStr: bDate,
+      recordTime: 0,
+      ageDays,
+      isStale: true,
       source: '出生体重'
     };
   }
@@ -58,16 +76,22 @@ function getLatestGrowthSnapshot(records, baby) {
 /**
  * 常见儿童退烧药按体重参考换算与浓度防呆核对（仅供核对参考，不替代医嘱）
  */
-function buildAntipyreticDosageHint(medicineName, records, baby) {
+function buildAntipyreticDosageHint(medicineName, records, baby, nowTs) {
   const med = String(medicineName || '').trim();
   if (!med) return null;
   const drug = identifyAntipyretic(med);
   if (!drug) return null;
   const isIbuprofen = drug.key === 'ibuprofen';
 
-  const weightInfo = getLatestWeightKg(records, baby);
-  const ageInfo = calcBabyAge(baby && baby.birthDate);
+  const weightInfo = getLatestWeightKg(records, baby, nowTs);
+  const ageInfo = calcBabyAge(baby && baby.birthDate, nowTs);
   const w = weightInfo ? weightInfo.weightKg : 0;
+  const isWeightStale = Boolean(weightInfo && weightInfo.isStale);
+  const staleWeightTip = !isWeightStale
+    ? ''
+    : weightInfo.source === '出生体重'
+      ? '⚠️ 当前仅按出生体重估算，请重新称重后再核对退烧药剂量！'
+      : `⚠️ 该体重已超过 ${weightInfo.ageDays} 天未更新，建议重新称重核对后再用药！`;
 
   if (isIbuprofen) {
     const lines = [];
@@ -85,7 +109,7 @@ function buildAntipyreticDosageHint(medicineName, records, baby) {
       lines.push('暂未记录宝宝体重（可在「喂养→生长曲线」录入后自动换算）。');
       lines.push('常规按 5~10mg/kg/次，间隔 ≥6 小时，24h 不超过 4 次。');
     }
-    if (ageInfo && ageInfo.totalMonths < 6) {
+    if (ageInfo && ageInfo.totalMonths != null && ageInfo.totalMonths < 6) {
       lines.push('⚠️ 当前月龄不足 6 个月，使用布洛芬前务必先咨询儿科医生！');
     }
     return {
@@ -93,6 +117,8 @@ function buildAntipyreticDosageHint(medicineName, records, baby) {
       weightText: weightInfo
         ? `参考体重 ${w}kg（${weightInfo.dateStr || weightInfo.source}）`
         : '暂无近期体重',
+      isWeightStale,
+      staleWeightTip,
       lines,
       warning: '⚠️ 滴剂(40mg/ml)与混悬液(20mg/ml)浓度差 2 倍，请务必核对瓶身标注与医嘱！'
     };
@@ -113,7 +139,7 @@ function buildAntipyreticDosageHint(medicineName, records, baby) {
     lines.push('暂未记录宝宝体重（可在「喂养→生长曲线」录入后自动换算）。');
     lines.push('常规按 10~15mg/kg/次，间隔 ≥4~6 小时，24h 不超过 4 次。');
   }
-  if (ageInfo && ageInfo.totalMonths < 3) {
+  if (ageInfo && ageInfo.totalMonths != null && ageInfo.totalMonths < 3) {
     lines.push('⚠️ 当前月龄不足 3 个月，发热请先就医，切勿自行喂退烧药！');
   }
   return {
@@ -121,6 +147,8 @@ function buildAntipyreticDosageHint(medicineName, records, baby) {
     weightText: weightInfo
       ? `参考体重 ${w}kg（${weightInfo.dateStr || weightInfo.source}）`
       : '暂无近期体重',
+    isWeightStale,
+    staleWeightTip,
     lines,
     warning: '⚠️ 滴剂(100mg/ml)与混悬液(32mg/ml)浓度差 3 倍以上，请务必核对瓶身标注与医嘱！'
   };

@@ -55,7 +55,8 @@ function buildMedicineCalendarPayload(options) {
     endTime,
     description: descParts.join('\n'),
     alarm: true,
-    alarmOffset: offsetMin * 60
+    alarmOffset: offsetMin * 60,
+    scene: 'medicine'
   };
 }
 
@@ -92,11 +93,21 @@ function buildPlanCalendarPayload(options) {
     endTime,
     description: descParts.join('\n'),
     alarm: true,
-    alarmOffset
+    alarmOffset,
+    scene: 'plan'
   };
 }
 
-function schedulePhoneNotification(payload) {
+function getCalendarPermissionTip(scene) {
+  if (scene === 'plan') {
+    return '开启“添加到日历”权限后，疫苗接种或儿保体检前手机会自动在锁屏/通知栏弹出提醒。';
+  }
+  return '开启“添加到日历”权限后，吃药时间一到手机就会自动在锁屏/通知栏弹出提醒。';
+}
+
+function schedulePhoneNotification(payload, options) {
+  const opts = options || {};
+  const scene = opts.scene || (payload && payload.scene) || 'medicine';
   return new Promise((resolve) => {
     if (typeof wx === 'undefined' || typeof wx.addPhoneCalendar !== 'function') {
       return resolve({
@@ -118,11 +129,14 @@ function schedulePhoneNotification(payload) {
       },
       fail: (err) => {
         const msg = (err && err.errMsg) || '';
+        if (/cancel/i.test(msg)) {
+          return resolve({ ok: false, cancelled: true, message: '' });
+        }
         if (/auth deny|authorize/i.test(msg)) {
           if (typeof wx.showModal === 'function') {
             wx.showModal({
               title: '需要开启日历权限',
-              content: '开启“添加到日历”权限后，吃药时间一到手机就会自动在锁屏/通知栏弹出提醒。',
+              content: getCalendarPermissionTip(scene),
               confirmText: '去开启',
               success: (res) => {
                 if (res.confirm && typeof wx.openSetting === 'function') {
@@ -140,7 +154,7 @@ function schedulePhoneNotification(payload) {
             message: '电脑模拟器暂不支持系统通知弹窗，请在微信真机测试'
           });
         }
-        resolve({ ok: false, message: msg || '添加手机通知失败' });
+        resolve({ ok: false, message: '添加手机日历提醒失败，请稍后重试' });
       }
     });
   });
@@ -166,6 +180,7 @@ module.exports = {
   markNotified,
   buildMedicineCalendarPayload,
   buildPlanCalendarPayload,
+  getCalendarPermissionTip,
   schedulePhoneNotification,
   requestOptionalSubscribeNotice
 };

@@ -715,10 +715,80 @@ function buildTodayReminders(records, plans, todos, nowTs, options) {
   };
 }
 
+function evaluateUrineAlert({ latest, allRecords, nowTs }) {
+  const now = nowTs || Date.now();
+  if (!latest) {
+    return {
+      lastAgoText: '暂无记录',
+      latestDesc: '暂无排尿记录',
+      needAttention: false,
+      alertText: '',
+      staleHint: ''
+    };
+  }
+  const rel = formatRelativeDuration(latest.recordTime, now);
+  const lp = latest.payload || {};
+  const lastAgoText = rel.text;
+  const latestDesc = `${lp.volume || '正常'}${lp.color ? ' · ' + lp.color : ''}${
+    lp.state && lp.state !== '无异常' ? ' · ' + lp.state : ''
+  }`;
+  const latestIsAbnormal =
+    lp.volume === '偏少' ||
+    lp.volume === '明显减少/无尿' ||
+    lp.color === '深黄/茶色' ||
+    lp.color === '异常色' ||
+    lp.state === '排尿哭闹';
+
+  const hasRecentIllness48h = (allRecords || []).some((r) => {
+    if (!r || !r.recordTime) return false;
+    const diff = now - Number(r.recordTime);
+    if (diff < 0 || diff > 48 * 3600000) return false;
+    const p = r.payload || {};
+    if (r.type === 'health') {
+      if (Number(p.temperature) >= 37.3) return true;
+      if (Array.isArray(p.symptoms) && p.symptoms.some((s) => /腹泻|呕吐|发烧|发热/.test(String(s)))) {
+        return true;
+      }
+    }
+    if (r.type === 'poop') {
+      if (/稀水|水样|腹泻|黏液|血丝/.test(`${p.consistency || ''} ${p.note || ''}`)) {
+        return true;
+      }
+    }
+    return false;
+  });
+
+  const curHour = new Date(now).getHours();
+  const isDaytimeActive = curHour >= 7 && curHour < 22;
+
+  let needAttention = false;
+  let alertText = '';
+  let staleHint = '';
+
+  if (rel.hours > 36) {
+    staleHint = '最近一次排尿记录距今较久，如宝宝近期发烧、腹泻或天热，可重新开始追踪尿量。';
+  } else if (latestIsAbnormal) {
+    needAttention = true;
+    alertText = '最近一次排尿偏少/浓缩或伴不适，请少量多次补水，若持续少尿或精神差请及时就医。';
+  } else if (rel.hours >= 6 && (isDaytimeActive || hasRecentIllness48h)) {
+    needAttention = true;
+    alertText = `已超过 ${Math.floor(rel.hours)} 小时未记录排尿，发热或腹泻期间需重点留意尿布湿度防脱水。`;
+  }
+
+  return {
+    lastAgoText,
+    latestDesc,
+    needAttention,
+    alertText,
+    staleHint
+  };
+}
+
 module.exports = {
   buildTodayReminders,
   isIllnessVisit,
   identifyAntipyretic,
   getAntipyreticMinHours,
-  evaluateAntipyreticSafety
+  evaluateAntipyreticSafety,
+  evaluateUrineAlert
 };

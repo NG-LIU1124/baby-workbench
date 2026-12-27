@@ -1072,7 +1072,7 @@ exports.main = async (event) => {
         } catch (ocrErr) {
           const msg = (ocrErr && (ocrErr.errMsg || ocrErr.message)) || '';
           if (/permission|48001|unauthorized/i.test(msg)) {
-            return { ok: false, error: '请在微信公众平台开通 OCR 服务并重新上传 familyApi 云函数' };
+            return { ok: false, error: '暂未开通拍照识字，可长按原图提取文字后点“粘贴并提炼”' };
           }
           return { ok: false, error: msg || '图片文字识别失败，请确保照片清晰' };
         }

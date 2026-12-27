@@ -202,7 +202,9 @@ function buildMedicalSummary(baby, healthRecords, options) {
     .slice()
     .sort((a, c) => a.recordTime - c.recordTime);
 
-  const recent = opts.limit ? list.slice(-opts.limit) : list.slice(-20);
+  const maxLimit = opts.limit ? Number(opts.limit) : 20;
+  const recent = list.slice(-maxLimit);
+  const isTruncated = list.length > recent.length;
   let maxTemp = 0;
   let maxTempMethod = '';
   const symptomSet = new Set();
@@ -225,20 +227,48 @@ function buildMedicalSummary(baby, healthRecords, options) {
   const recentUrines = Array.isArray(opts.urineRecords)
     ? opts.urineRecords.slice().sort((a, c) => a.recordTime - c.recordTime).slice(-10)
     : [];
+  const recentStools = Array.isArray(opts.stoolRecords)
+    ? opts.stoolRecords.slice().sort((a, c) => a.recordTime - c.recordTime).slice(-10)
+    : [];
+
+  const babyMetaParts = [b.gender === 'girl' ? '女宝' : '男宝', ageInfo.text];
+  if (opts.latestWeightText) {
+    babyMetaParts.push(`体重 ${opts.latestWeightText}`);
+  }
+  const allergyText =
+    opts.allergyText !== undefined && opts.allergyText !== null
+      ? String(opts.allergyText).trim() || '暂无记录'
+      : b.allergies
+        ? String(b.allergies).trim()
+        : '暂无记录';
+
+  const latestStool = recentStools.length > 0 ? recentStools[recentStools.length - 1] : null;
+  const latestStoolPayload = (latestStool && latestStool.payload) || {};
+  const latestStoolDesc = latestStool
+    ? [latestStoolPayload.consistency, latestStoolPayload.color, latestStoolPayload.amount]
+        .filter(Boolean)
+        .join(' · ')
+    : '';
 
   const headerLines = [
     `【宝宝就医病情摘要${opts.rangeLabel ? ' · ' + opts.rangeLabel : ''}】`,
-    `宝宝信息：${b.name || '宝宝'}（${b.gender === 'girl' ? '女宝' : '男宝'}，${ageInfo.text}）`,
-    b.allergies ? `过敏史：${b.allergies}` : '过敏史：暂无记录',
+    `宝宝信息：${b.name || '宝宝'}（${babyMetaParts.join('，')}）`,
+    `过敏史：${allergyText}`,
     recent.length > 0 ? `记录范围：${formatDateTime(recent[0].recordTime)} ~ ${formatDateTime(recent[recent.length - 1].recordTime)}` : '记录范围：暂无',
     maxTemp > 0 ? `期间最高体温：${maxTemp.toFixed(1)}℃${maxTempMethod ? `(${maxTempMethod})` : ''}` : '期间最高体温：未记录',
     symptomSet.size > 0 ? `主要症状：${Array.from(symptomSet).join('、')}` : '主要症状：无',
     medSummary.length > 0 ? `期间用药：${medSummary.length}次（最近：${medSummary[medSummary.length - 1]}）` : '期间用药：无',
     recentUrines.length > 0
       ? `近期排尿：${recentUrines.length}次（最近：${(recentUrines[recentUrines.length - 1].payload && recentUrines[recentUrines.length - 1].payload.volume) || '正常'} · ${(recentUrines[recentUrines.length - 1].payload && recentUrines[recentUrines.length - 1].payload.color) || ''}）`
+      : null,
+    recentStools.length > 0
+      ? `近期排便：${recentStools.length}次（最近：${latestStoolDesc || '已记录'}）`
       : null
   ].filter(Boolean);
-  const lines = headerLines.concat(['', '【时间轴明细】']);
+  const lines = headerLines.concat([
+    '',
+    isTruncated ? `【时间轴明细（仅展示最近 ${recent.length} 条，共 ${list.length} 条）】` : '【时间轴明细】'
+  ]);
 
   recent.forEach((item) => {
     const p = item.payload || {};

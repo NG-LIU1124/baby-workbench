@@ -212,10 +212,89 @@ function checkCoreUtils() {
   );
   const planJsSrc = fs.readFileSync(path.join(ROOT, 'miniprogram/pages/plan/plan.js'), 'utf8');
   const planWxmlSrc = fs.readFileSync(path.join(ROOT, 'miniprogram/pages/plan/plan.wxml'), 'utf8');
+  const planWxssSrc = fs.readFileSync(path.join(ROOT, 'miniprogram/pages/plan/plan.wxss'), 'utf8');
   assert(planJsSrc.includes("tempChartImg: ''"), 'plan.js 应在初始 data 中声明 tempChartImg');
   assert(planJsSrc.includes('resolveVisitPhotoUrls'), 'plan.js 应批量解析就诊云端照片临时链接');
   assert(planWxmlSrc.includes('binderror="onVisitPhotoError"'), 'plan.wxml 就诊图片应包含 binderror 占位回退');
   assert(planWxmlSrc.includes('仅展示所选范围内最近 10 次测温'), 'plan.wxml 体温图例应注明最近 10 次测温');
+
+  // 健康页 P1 核心回归：弹窗 scroll-view 隔离与未保存保护、医嘱多行换行、病情摘要体重/排便/过敏/截断提示、
+  // 日历通知取消不报英文错与场景化文案、尿量超36h不红框误报与24h次数、旧体重过期提醒、无开发术语暴露
+  assert(planWxmlSrc.includes('plan-modal-backdrop') && planWxmlSrc.includes('plan-modal-scroll'), 'plan.wxml 弹窗应使用遮罩分离 + scroll-view');
+  assert(planJsSrc.includes('hasUnsavedModalChanges'), 'plan.js 弹窗关闭应检查未保存表单改动');
+  assert(planWxssSrc.includes('white-space: pre-wrap'), 'plan.wxss 就诊医嘱备注应支持多行换行');
+  assert(planWxmlSrc.includes('onHospitalOptionTouchStart'), 'plan.wxml 历史医院下拉选项应防止 blur 竞态');
+  assert(planWxmlSrc.includes('showModal === \'medicalSummary\''), 'plan.wxml 应提供病情摘要预览弹窗');
+  assert(!planJsSrc.includes("baby: { name: '小团子'"), 'plan.js 初始 data 不应硬编码小团子');
+  assert(planJsSrc.includes('this._loadSeq') && planJsSrc.includes('getHomeSnapshot'), 'plan.js 应具备 _loadSeq 并发保护与 SWR 快照');
+  assert(planWxmlSrc.includes('visibleDoneVaccines') && planWxmlSrc.includes('restore-link'), 'plan.wxml 已完成疫苗列表应支持折叠且分离恢复待办按钮');
+  assert(planWxmlSrc.includes('checkup-growth-box') && planWxmlSrc.includes('onPlanStatus'), 'plan.wxml 应支持补录已完成计划与儿保体格同步生长曲线');
+  assert(!planJsSrc.includes('开通云开发'), 'plan.js 不应向普通家长暴露开发术语');
+  const storageJsSrc = fs.readFileSync(path.join(ROOT, 'miniprogram/services/storage.js'), 'utf8');
+  assert(!storageJsSrc.includes('开通微信云开发后可自动提取照片文字'), 'storage.js OCR 提示不应暴露开发术语');
+
+  const { buildMedicalSummary } = require('../miniprogram/utils/date');
+  const sumNow = new Date(2026, 4, 10, 15, 0, 0).getTime();
+  const manyHealth = Array.from({ length: 25 }, (_, idx) => ({
+    type: 'health',
+    recordTime: sumNow - idx * 3600000,
+    payload: { temperature: 38.2, tempMethod: '耳温' }
+  }));
+  const medSummaryOut = buildMedicalSummary(
+    { name: '小核桃', gender: 'boy', birthDate: '2025-05-01' },
+    manyHealth,
+    {
+      rangeLabel: '近3天',
+      latestWeightText: '10.2kg（2026-05-01）',
+      allergyText: '鸡蛋、芒果',
+      stoolRecords: [{ recordTime: sumNow - 1800000, payload: { consistency: '稀便', color: '黄色', amount: '中' } }]
+    }
+  );
+  assert(medSummaryOut.includes('体重 10.2kg（2026-05-01）'), '病情摘要应包含宝宝最新体重');
+  assert(medSummaryOut.includes('过敏史：鸡蛋、芒果'), '病情摘要应包含完整过敏汇总');
+  assert(medSummaryOut.includes('近期排便：1次'), '病情摘要应包含近期排便信息');
+  assert(medSummaryOut.includes('仅展示最近 20 条，共 25 条'), '病情摘要截断时应显式标注总条数');
+
+  const { getCalendarPermissionTip, buildPlanCalendarPayload } = require('../miniprogram/utils/notify');
+  assert(getCalendarPermissionTip('plan').includes('疫苗接种或儿保体检'), '疫苗/儿保日历权限提示不应写死吃药');
+  assert.strictEqual(buildPlanCalendarPayload({ title: '五联疫苗', dueDate: '2026-06-01' }).scene, 'plan');
+
+  const { evaluateUrineAlert } = require('../miniprogram/utils/reminders');
+  const staleUrineEval = evaluateUrineAlert({
+    latest: { recordTime: sumNow - 72 * 3600000, payload: { volume: '正常', color: '正常浅黄', state: '无异常' } },
+    allRecords: [],
+    nowTs: sumNow
+  });
+  assert.strictEqual(staleUrineEval.needAttention, false, '超过 36 小时的历史排尿不应持续弹红框预警');
+  assert(staleUrineEval.staleHint.length > 0, '超过 36 小时应展示柔和的历史追踪提示');
+  const nightNow = new Date(2026, 4, 10, 3, 0, 0).getTime();
+  const nightHealthyUrine = evaluateUrineAlert({
+    latest: { recordTime: nightNow - 7 * 3600000, payload: { volume: '正常', color: '正常浅黄', state: '无异常' } },
+    allRecords: [],
+    nowTs: nightNow
+  });
+  assert.strictEqual(nightHealthyUrine.needAttention, false, '非生病期夜间整觉超 6 小时不应误报红框');
+  const nightSickUrine = evaluateUrineAlert({
+    latest: { recordTime: nightNow - 7 * 3600000, payload: { volume: '正常', color: '正常浅黄', state: '无异常' } },
+    allRecords: [{ type: 'health', recordTime: nightNow - 4 * 3600000, payload: { temperature: 38.6 } }],
+    nowTs: nightNow
+  });
+  assert.strictEqual(nightSickUrine.needAttention, true, '近 48h 有发热时超 6 小时未排尿应触发预警');
+
+  const staleWeightHint = buildAntipyreticDosageHint(
+    '美林',
+    [{ type: 'growth', recordTime: sumNow - 90 * 86400000, payload: { weightKg: 9.2 } }],
+    { birthDate: '2025-05-01' },
+    sumNow
+  );
+  assert.strictEqual(staleWeightHint.isWeightStale, true, '超过 60 天未更新的体重应标为过期并提醒重新称重');
+  const birthOnlyHint = buildAntipyreticDosageHint(
+    '泰诺林',
+    [],
+    { birthDate: '2025-05-01', birthWeightKg: 3.3 },
+    sumNow
+  );
+  assert.strictEqual(birthOnlyHint.isWeightStale, true, '仅来自出生体重时应提示重新称重核对');
 
   // 新生儿穿衣 & WHO 5~6岁超界标记
   const { generateDressingAdvice } = require('../miniprogram/utils/dressing');

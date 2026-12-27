@@ -1,5 +1,21 @@
 <nav-bar title="健康" />
 <view class="page-container {{elderMode ? 'elder-mode' : ''}}">
+  <!-- 离线缓存只读状态条 -->
+  <view wx:if="{{isCloudMode && isOfflineSnapshot && hasFamily}}" class="offline-banner">
+    <text class="offline-banner-text">📡 当前网络较弱，正在展示最近一次同步的只读缓存数据</text>
+  </view>
+
+  <!-- 云模式尚未加入家庭的空状态引导 -->
+  <view wx:if="{{isCloudMode && !loading && !hasFamily}}" class="card empty-family-card">
+    <view class="empty-family-emoji">🩺</view>
+    <view class="empty-family-title">暂未加入宝宝家庭</view>
+    <view class="card-subtitle" style="margin-top: 8rpx;">创建宝宝档案或加入家人家庭后，即可管理疫苗、儿保、体温、用药与就诊记录</view>
+    <view class="empty-family-actions">
+      <button class="btn-primary" bindtap="goHomeOnboarding">去首页创建 / 加入家庭</button>
+    </view>
+  </view>
+
+  <block wx:else>
   <!-- 顶部6分段切换（3×2网格，全量可见零隐藏）：疫苗 · 儿保 · 就诊 · 体温 · 用药 · 尿量 -->
   <view class="top-tabs">
     <view class="top-tab {{activeTab === 'vaccine' ? 'top-tab-active' : ''}}" data-tab="vaccine" bindtap="switchTab">疫苗</view>
@@ -100,20 +116,25 @@
     <view class="card" wx:if="{{doneVaccines.length > 0}}">
       <view class="plan-card-head">
         <text class="card-title">已接种（{{doneVaccines.length}}）</text>
-        <text class="card-subtitle plan-card-sub">可编辑补备注或恢复待办</text>
+        <text class="card-subtitle plan-card-sub">可编辑补备注，或点击「恢复待办」撤回</text>
       </view>
-      <view wx:for="{{doneVaccines}}" wx:key="_id" class="plan-row plan-row-done">
+      <view wx:for="{{visibleDoneVaccines}}" wx:key="_id" class="plan-row plan-row-done">
         <view class="plan-head">
           <text class="plan-title done-text">💉 {{item.title}}</text>
-          <view class="restore-btn" data-id="{{item._id}}" bindtap="togglePlanStatus">已接种</view>
+          <text class="pill pill-green done-status-pill">已接种</text>
         </view>
         <view class="plan-meta">
           <text class="card-subtitle">完成日期：{{item.doneDate || item.dueDate}}{{item.note ? ' · ' + item.note : ''}}</text>
           <view class="record-foot-actions">
+            <text class="restore-link" data-id="{{item._id}}" bindtap="togglePlanStatus">恢复待办</text>
             <text class="edit-link" data-id="{{item._id}}" bindtap="openEditPlan">编辑</text>
             <text class="delete-link" data-id="{{item._id}}" bindtap="confirmDeletePlan">删除</text>
           </view>
         </view>
+      </view>
+      <view wx:if="{{doneVaccines.length > 5}}" class="later-collapse-bar" bindtap="toggleShowAllDoneVaccines">
+        <text class="later-collapse-text">{{showAllDoneVaccines ? '收起已接种记录' : '展开全部已接种（共 ' + doneVaccines.length + ' 项）'}}</text>
+        <text class="later-collapse-arrow">{{showAllDoneVaccines ? '收起 ▲' : '展开 ▼'}}</text>
       </view>
     </view>
   </block>
@@ -206,20 +227,25 @@
     <view class="card" wx:if="{{doneCheckups.length > 0}}">
       <view class="plan-card-head">
         <text class="card-title">已完成儿保（{{doneCheckups.length}}）</text>
-        <text class="card-subtitle plan-card-sub">可编辑补结论或恢复待办</text>
+        <text class="card-subtitle plan-card-sub">可编辑补结论，或点击「恢复待办」撤回</text>
       </view>
-      <view wx:for="{{doneCheckups}}" wx:key="_id" class="plan-row plan-row-done">
+      <view wx:for="{{visibleDoneCheckups}}" wx:key="_id" class="plan-row plan-row-done">
         <view class="plan-head">
           <text class="plan-title done-text">🩺 {{item.title}}</text>
-          <view class="restore-btn" data-id="{{item._id}}" bindtap="togglePlanStatus">已完成</view>
+          <text class="pill pill-green done-status-pill">已完成</text>
         </view>
         <view class="plan-meta">
           <text class="card-subtitle">完成日期：{{item.doneDate || item.dueDate}}{{item.note ? ' · ' + item.note : ''}}</text>
           <view class="record-foot-actions">
+            <text class="restore-link" data-id="{{item._id}}" bindtap="togglePlanStatus">恢复待办</text>
             <text class="edit-link" data-id="{{item._id}}" bindtap="openEditPlan">编辑</text>
             <text class="delete-link" data-id="{{item._id}}" bindtap="confirmDeletePlan">删除</text>
           </view>
         </view>
+      </view>
+      <view wx:if="{{doneCheckups.length > 5}}" class="later-collapse-bar" bindtap="toggleShowAllDoneCheckups">
+        <text class="later-collapse-text">{{showAllDoneCheckups ? '收起已完成儿保' : '展开全部已完成儿保（共 ' + doneCheckups.length + ' 项）'}}</text>
+        <text class="later-collapse-arrow">{{showAllDoneCheckups ? '收起 ▲' : '展开 ▼'}}</text>
       </view>
     </view>
   </block>
@@ -331,7 +357,7 @@
         <text class="urine-quick-link-go">记尿量 ›</text>
       </view>
 
-      <button class="btn-secondary copy-btn" bindtap="copyMedicalSummary">📋 复制{{tempRangeLabel}}病情摘要（看医生用）</button>
+      <button class="btn-secondary copy-btn" bindtap="copyMedicalSummary">📋 预览并复制{{tempRangeLabel}}病情摘要（看医生用）</button>
     </view>
 
     <!-- 时间范围筛选 + 趋势曲线 -->
@@ -474,7 +500,7 @@
       <view class="card-title-row">
         <view class="med-card-head-left">
           <text class="card-title">💦 排尿观察</text>
-          <view class="card-subtitle" style="margin-top: 6rpx;">今日 {{urineSummary.todayCount}} 次 · 距上次 {{urineSummary.lastAgoText}}</view>
+          <view class="card-subtitle" style="margin-top: 6rpx;">今日 {{urineSummary.todayCount}} 次 · 近24h {{urineSummary.count24h}} 次 · 距上次 {{urineSummary.lastAgoText}}</view>
         </view>
         <view class="urine-head-btns">
           <view class="outline-btn outline-btn-blue" bindtap="onQuickUrineNormal">+ 正常</view>
@@ -485,7 +511,10 @@
       <view wx:if="{{urineSummary.needAttention}}" class="red-flag-box" style="margin-top: 12rpx;">
         ⚠️ {{urineSummary.alertText}}
       </view>
-      <view wx:else class="card-subtitle" style="margin-top: 12rpx;">发烧、腹泻或天热时重点记录尿布湿度与尿色，正常婴幼儿每天约 6 次以上湿尿布。</view>
+      <view wx:elif="{{urineSummary.staleHint}}" class="urine-stale-hint">
+        💡 {{urineSummary.staleHint}}
+      </view>
+      <view wx:else class="card-subtitle" style="margin-top: 12rpx;">发烧、腹泻或天热时重点记录尿布湿度与尿色，正常婴幼儿近 24 小时约 6 次以上湿尿布。</view>
     </view>
 
     <view class="card">
@@ -525,524 +554,658 @@
       </view>
     </view>
   </block>
+  </block>
 </view>
 
 <!-- 弹窗1：添加/编辑疫苗或儿保提醒 -->
-<view wx:if="{{showModal === 'plan'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal">
-  <view class="modal-sheet" catchtap="noop">
-    <view class="modal-header">
-      <text class="modal-title">{{editingPlanId ? (planForm.category === '体检' ? '✏️ 编辑儿保提醒' : '✏️ 编辑疫苗提醒') : (planForm.category === '体检' ? '🩺 添加儿保提醒' : '💉 添加疫苗提醒')}}</text>
+<view wx:if="{{showModal === 'plan'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}">
+  <view class="plan-modal-backdrop" catchtouchmove="noop" bindtap="closeModal"></view>
+  <view class="modal-sheet plan-modal-sheet plan-modal-sheet-compact" catchtap="noop">
+    <view class="modal-header plan-modal-header" catchtouchmove="noop">
+      <text class="modal-title">{{editingPlanId ? (planForm.category === '体检' ? '✏️ 编辑儿保提醒' : '✏️ 编辑疫苗提醒') : (planForm.category === '体检' ? '🩺 添加儿保记录' : '💉 添加疫苗记录')}}</text>
       <text class="modal-close" bindtap="closeModal">关闭</text>
     </view>
-    <view class="form-item">
-      <text class="form-label">名称 *</text>
-      <input class="form-input" placeholder="{{planForm.category === '体检' ? '例如：18月龄儿保体检' : '例如：流感疫苗（今年第1针）'}}" value="{{planForm.title}}" data-field="title" bindinput="onPlanInput" />
+    <view class="plan-modal-scroll-wrap">
+      <scroll-view scroll-y="{{true}}" class="plan-modal-scroll">
+        <view class="plan-modal-scroll-inner">
+          <view class="form-item">
+            <text class="form-label">名称 *</text>
+            <input class="form-input" placeholder="{{planForm.category === '体检' ? '例如：18月龄儿保体检' : '例如：流感疫苗（今年第1针）'}}" value="{{planForm.title}}" data-field="title" bindinput="onPlanInput" />
+          </view>
+          <view wx:if="{{!editingPlanId}}" class="form-item">
+            <text class="form-label">记录状态</text>
+            <view class="chip-group">
+              <view class="chip chip-sm {{planForm.status !== 'done' ? 'chip-active' : ''}}" data-val="pending" bindtap="onPlanStatus">{{planForm.category === '体检' ? '待完成提醒' : '待接种提醒'}}</view>
+              <view class="chip chip-sm {{planForm.status === 'done' ? 'chip-active' : ''}}" data-val="done" bindtap="onPlanStatus">{{planForm.category === '体检' ? '已完成（补录）' : '已接种（补录）'}}</view>
+            </view>
+          </view>
+          <view wx:if="{{planForm.status !== 'done' || editingPlanId}}" class="form-item">
+            <text class="form-label">计划日期</text>
+            <picker mode="date" value="{{planForm.dueDate}}" data-field="dueDate" bindchange="onPlanInput">
+              <view class="picker-box">{{planForm.dueDate}}</view>
+            </picker>
+          </view>
+          <view wx:if="{{planForm.status === 'done'}}" class="form-item">
+            <text class="form-label">实际完成日期</text>
+            <picker mode="date" value="{{planForm.doneDate || todayStr}}" end="{{todayStr}}" data-field="doneDate" bindchange="onPlanInput">
+              <view class="picker-box">{{planForm.doneDate || todayStr}}</view>
+            </picker>
+          </view>
+          <view class="form-item" style="margin-bottom: 8rpx;">
+            <text class="form-label">备注（选填）</text>
+            <input class="form-input" placeholder="{{planForm.category === '体检' ? '例如：带上母子健康手册 / 医生建议' : '例如：提前在公众号预约 / 左臂接种'}}" value="{{planForm.note}}" data-field="note" bindinput="onPlanInput" />
+          </view>
+        </view>
+      </scroll-view>
     </view>
-    <view class="form-item">
-      <text class="form-label">计划日期</text>
-      <picker mode="date" value="{{planForm.dueDate}}" data-field="dueDate" bindchange="onPlanInput">
-        <view class="picker-box">{{planForm.dueDate}}</view>
-      </picker>
+    <view class="plan-modal-footer" catchtouchmove="noop">
+      <button class="btn-primary" disabled="{{submitting}}" bindtap="submitPlan">{{editingPlanId ? '保存修改' : (planForm.status === 'done' ? '保存补录记录' : (planForm.category === '体检' ? '保存儿保提醒' : '保存疫苗提醒'))}}</button>
     </view>
-    <view wx:if="{{editingPlanId && planForm.status === 'done'}}" class="form-item">
-      <text class="form-label">实际完成日期</text>
-      <picker mode="date" value="{{planForm.doneDate || planForm.dueDate}}" data-field="doneDate" bindchange="onPlanInput">
-        <view class="picker-box">{{planForm.doneDate || '点击修改完成日期'}}</view>
-      </picker>
-    </view>
-    <view class="form-item">
-      <text class="form-label">备注（选填）</text>
-      <input class="form-input" placeholder="{{planForm.category === '体检' ? '例如：带上母子健康手册 / 医生建议' : '例如：提前在公众号预约 / 左臂接种'}}" value="{{planForm.note}}" data-field="note" bindinput="onPlanInput" />
-    </view>
-    <button class="btn-primary" bindtap="submitPlan">{{editingPlanId ? '保存修改' : (planForm.category === '体检' ? '保存儿保提醒' : '保存疫苗提醒')}}</button>
   </view>
 </view>
 
-<!-- 弹窗2：标记疫苗接种/儿保完成确认（可填实际日期与备注） -->
-<view wx:if="{{showModal === 'completePlan'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal">
-  <view class="modal-sheet" catchtap="noop">
-    <view class="modal-header">
+<!-- 弹窗2：标记疫苗接种/儿保完成确认（可填实际日期与备注，儿保支持同步生长曲线） -->
+<view wx:if="{{showModal === 'completePlan'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}">
+  <view class="plan-modal-backdrop" catchtouchmove="noop" bindtap="closeModal"></view>
+  <view class="modal-sheet plan-modal-sheet plan-modal-sheet-compact" catchtap="noop">
+    <view class="modal-header plan-modal-header" catchtouchmove="noop">
       <text class="modal-title">✅ 确认完成{{completePlanForm.category === '体检' ? '儿保体检' : '疫苗接种'}}</text>
       <text class="modal-close" bindtap="closeModal">关闭</text>
     </view>
-    <view class="complete-plan-name">{{completePlanForm.title}}</view>
-    <view class="form-item">
-      <text class="form-label">实际完成日期</text>
-      <picker mode="date" value="{{completePlanForm.doneDate}}" data-field="doneDate" bindchange="onCompletePlanInput">
-        <view class="picker-box">{{completePlanForm.doneDate}}</view>
-      </picker>
+    <view class="plan-modal-scroll-wrap">
+      <scroll-view scroll-y="{{true}}" class="plan-modal-scroll">
+        <view class="plan-modal-scroll-inner">
+          <view class="complete-plan-name">{{completePlanForm.title}}</view>
+          <view class="form-item">
+            <text class="form-label">实际完成日期</text>
+            <picker mode="date" value="{{completePlanForm.doneDate}}" end="{{todayStr}}" data-field="doneDate" bindchange="onCompletePlanInput">
+              <view class="picker-box">{{completePlanForm.doneDate}}</view>
+            </picker>
+          </view>
+          <view class="form-item">
+            <text class="form-label">{{completePlanForm.category === '体检' ? '体检结果 / 医生建议（选填）' : '接种部位 / 反应备注（选填）'}}</text>
+            <input
+              class="form-input"
+              placeholder="{{completePlanForm.category === '体检' ? '如：血红蛋白正常、继续补AD' : '如：左上臂接种，接种后无发热红肿'}}"
+              value="{{completePlanForm.note}}"
+              data-field="note"
+              bindinput="onCompletePlanInput"
+            />
+          </view>
+          <view wx:if="{{completePlanForm.category === '体检'}}" class="checkup-growth-box">
+            <view class="followup-picker-head">
+              <text class="form-label" style="margin-bottom: 0;">📏 顺便同步本次体格到生长曲线（选填）</text>
+              <text class="clear-link" bindtap="onGoGrowthFromComplete">生长曲线 ›</text>
+            </view>
+            <view class="checkup-growth-grid">
+              <view class="checkup-growth-field">
+                <text class="checkup-growth-lbl">体重 (kg)</text>
+                <input class="form-input checkup-growth-input" type="digit" placeholder="如 10.2" value="{{completePlanForm.weightKg}}" data-field="weightKg" bindinput="onCompletePlanInput" />
+              </view>
+              <view class="checkup-growth-field">
+                <text class="checkup-growth-lbl">身高 (cm)</text>
+                <input class="form-input checkup-growth-input" type="digit" placeholder="如 80.5" value="{{completePlanForm.heightCm}}" data-field="heightCm" bindinput="onCompletePlanInput" />
+              </view>
+              <view class="checkup-growth-field">
+                <text class="checkup-growth-lbl">头围 (cm)</text>
+                <input class="form-input checkup-growth-input" type="digit" placeholder="选填" value="{{completePlanForm.headCm}}" data-field="headCm" bindinput="onCompletePlanInput" />
+              </view>
+            </view>
+          </view>
+        </view>
+      </scroll-view>
     </view>
-    <view class="form-item">
-      <text class="form-label">{{completePlanForm.category === '体检' ? '体检结果 / 医生建议（选填）' : '接种部位 / 反应备注（选填）'}}</text>
-      <input
-        class="form-input"
-        placeholder="{{completePlanForm.category === '体检' ? '如：身高82.5cm、血红蛋白正常、继续补AD' : '如：左上臂接种，接种后无发热红肿'}}"
-        value="{{completePlanForm.note}}"
-        data-field="note"
-        bindinput="onCompletePlanInput"
-      />
+    <view class="plan-modal-footer" catchtouchmove="noop">
+      <button class="btn-primary" disabled="{{submitting}}" bindtap="submitCompletePlan">确认完成</button>
     </view>
-    <button class="btn-primary" bindtap="submitCompletePlan">确认完成</button>
   </view>
 </view>
 
 <!-- 弹窗3：常用二类自费疫苗一键导入 -->
-<view wx:if="{{showModal === 'optionalVaccine'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal">
-  <view class="modal-sheet" catchtap="noop">
-    <view class="modal-header">
+<view wx:if="{{showModal === 'optionalVaccine'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}">
+  <view class="plan-modal-backdrop" catchtouchmove="noop" bindtap="closeModal"></view>
+  <view class="modal-sheet plan-modal-sheet" catchtap="noop">
+    <view class="modal-header plan-modal-header" catchtouchmove="noop">
       <text class="modal-title">💉 常用二类自费疫苗快捷导入</text>
       <text class="modal-close" bindtap="closeModal">关闭</text>
     </view>
-    <view class="card-subtitle" style="margin-bottom: 18rpx;">勾选计划接种的自费疫苗，将按宝宝出生日期自动推算各针次日期（已存在的同名项不会重复添加）</view>
-    <view class="optional-list">
-      <view
-        wx:for="{{optionalVaccineGroups}}"
-        wx:key="key"
-        class="optional-item {{selectedOptionalMap[item.key] ? 'optional-item-active' : ''}}"
-        data-key="{{item.key}}"
-        bindtap="toggleOptionalVaccineKey"
-      >
-        <view class="optional-check">{{selectedOptionalMap[item.key] ? '✓' : ''}}</view>
-        <view class="optional-body">
-          <view class="optional-name-row">
-            <text class="optional-name">{{item.name}}</text>
-            <text wx:if="{{optionalExistingTitleMap[item.key]}}" class="pill pill-green" style="font-size: 20rpx; padding: 2rpx 10rpx;">已导入</text>
+    <view class="plan-modal-scroll-wrap">
+      <scroll-view scroll-y="{{true}}" class="plan-modal-scroll">
+        <view class="plan-modal-scroll-inner">
+          <view class="card-subtitle" style="margin-bottom: 18rpx;">勾选计划接种的自费疫苗，将按宝宝出生日期自动推算各针次日期（已存在的同名项不会重复添加）</view>
+          <view class="optional-list">
+            <view
+              wx:for="{{optionalVaccineGroups}}"
+              wx:key="key"
+              class="optional-item {{selectedOptionalMap[item.key] ? 'optional-item-active' : ''}}"
+              data-key="{{item.key}}"
+              bindtap="toggleOptionalVaccineKey"
+            >
+              <view class="optional-check">{{selectedOptionalMap[item.key] ? '✓' : ''}}</view>
+              <view class="optional-body">
+                <view class="optional-name-row">
+                  <text class="optional-name">{{item.name}}</text>
+                  <text wx:if="{{optionalExistingTitleMap[item.key]}}" class="pill pill-green" style="font-size: 20rpx; padding: 2rpx 10rpx;">已导入</text>
+                </view>
+                <view class="optional-desc">{{item.desc}}</view>
+              </view>
+            </view>
           </view>
-          <view class="optional-desc">{{item.desc}}</view>
         </view>
-      </view>
+      </scroll-view>
     </view>
-    <button class="btn-primary" style="margin-top: 20rpx;" bindtap="submitOptionalVaccines">下一步：核对针次与状态 ›</button>
+    <view class="plan-modal-footer" catchtouchmove="noop">
+      <button class="btn-primary" disabled="{{submitting}}" bindtap="submitOptionalVaccines">下一步：核对针次与状态 ›</button>
+    </view>
   </view>
 </view>
 
 <!-- 弹窗3B：标准计划 / 二类自费疫苗查看挑选确认 -->
-<view wx:if="{{showModal === 'standardImport'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal">
-  <view class="modal-sheet" catchtap="noop">
-    <view class="modal-header">
+<view wx:if="{{showModal === 'standardImport'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}">
+  <view class="plan-modal-backdrop" catchtouchmove="noop" bindtap="closeModal"></view>
+  <view class="modal-sheet plan-modal-sheet" catchtap="noop">
+    <view class="modal-header plan-modal-header" catchtouchmove="noop">
       <text class="modal-title">{{standardImportSource === 'optional' ? '🛡️ 自费二类疫苗导入确认' : (standardImportFilter === '体检' ? '🩺 0-6 岁标准儿保计划' : '💉 0-6 岁标准疫苗计划')}}</text>
       <text class="modal-close" bindtap="closeModal">关闭</text>
     </view>
-    <view class="card-subtitle" style="margin-bottom: 10rpx;">请先核对月龄与计划日期再导入；点击右侧状态标签可切换「{{standardImportFilter === '体检' ? '待完成 / 已完成' : '待接种 / 已接种'}}」</view>
-    <view wx:if="{{standardHasPastAge}}" class="std-past-tip">已过参考月龄的项目默认未勾选且保持待办，请对照接种证/体检本核对后再勾选或切换为已完成，避免漏打被静默归档。</view>
-    <view class="std-import-toolbar">
-      <text class="card-subtitle">共 {{standardImportList.length}} 项</text>
-      <view class="std-import-batch">
-        <text class="edit-link" bindtap="selectAllStandardImport">全选未导入</text>
-        <text class="delete-link" style="color:#8C857B;" bindtap="clearAllStandardImport">清空</text>
-      </view>
-    </view>
-    <scroll-view scroll-y="true" class="std-import-scroll">
-      <view
-        wx:for="{{standardImportList}}"
-        wx:key="idx"
-        class="optional-item {{item.alreadyExists ? 'std-item-disabled' : (item.checked ? 'optional-item-active' : '')}}"
-        data-idx="{{item.idx}}"
-        bindtap="toggleStandardImportItem"
-      >
-        <view class="optional-check">{{item.alreadyExists ? '✓' : (item.checked ? '✓' : '')}}</view>
-        <view class="optional-body">
-          <view class="std-item-head">
-            <text class="optional-name">{{item.monthLabel}} · {{item.title}}</text>
-            <text wx:if="{{item.isPastAge && !item.alreadyExists}}" class="past-age-tag">已过参考月龄</text>
+    <view class="plan-modal-scroll-wrap">
+      <scroll-view scroll-y="{{true}}" class="plan-modal-scroll">
+        <view class="plan-modal-scroll-inner">
+          <view class="card-subtitle" style="margin-bottom: 10rpx;">请先核对月龄与计划日期再导入；点击右侧状态标签可切换「{{standardImportFilter === '体检' ? '待完成 / 已完成' : '待接种 / 已接种'}}」</view>
+          <view wx:if="{{standardHasPastAge}}" class="std-past-tip">已过参考月龄的项目默认未勾选且保持待办，请对照接种证/体检本核对后再勾选或切换为已完成，避免漏打被静默归档。</view>
+          <view class="std-import-toolbar">
+            <text class="card-subtitle">共 {{standardImportList.length}} 项</text>
+            <view class="std-import-batch">
+              <text class="edit-link" bindtap="selectAllStandardImport">全选未导入</text>
+              <text class="delete-link" style="color:#8C857B;" bindtap="clearAllStandardImport">清空</text>
+            </view>
           </view>
-          <view class="optional-desc">计划日期：{{item.dueDate}} · {{item.note}}</view>
+          <view class="optional-list">
+            <view
+              wx:for="{{standardImportList}}"
+              wx:key="idx"
+              class="optional-item {{item.alreadyExists ? 'std-item-disabled' : (item.checked ? 'optional-item-active' : '')}}"
+              data-idx="{{item.idx}}"
+              bindtap="toggleStandardImportItem"
+            >
+              <view class="optional-check">{{item.alreadyExists ? '✓' : (item.checked ? '✓' : '')}}</view>
+              <view class="optional-body">
+                <view class="std-item-head">
+                  <text class="optional-name">{{item.monthLabel}} · {{item.title}}</text>
+                  <text wx:if="{{item.isPastAge && !item.alreadyExists}}" class="past-age-tag">已过参考月龄</text>
+                </view>
+                <view class="optional-desc">计划日期：{{item.dueDate}} · {{item.note}}</view>
+              </view>
+              <view class="std-item-right" catchtap="noop">
+                <text wx:if="{{item.alreadyExists}}" class="pill pill-gray" style="font-size: 21rpx; padding: 4rpx 12rpx;">已导入</text>
+                <text
+                  wx:else
+                  class="pill {{item.status === 'done' ? 'pill-green' : 'pill-warm'}}"
+                  style="font-size: 21rpx; padding: 4rpx 12rpx;"
+                  data-idx="{{item.idx}}"
+                  catchtap="toggleStandardImportItemStatus"
+                >{{standardImportFilter === '体检' ? (item.status === 'done' ? '已完成' : '待完成') : (item.status === 'done' ? '已接种' : '待接种')}}</text>
+              </view>
+            </view>
+          </view>
         </view>
-        <view class="std-item-right" catchtap="noop">
-          <text wx:if="{{item.alreadyExists}}" class="pill pill-gray" style="font-size: 21rpx; padding: 4rpx 12rpx;">已导入</text>
-          <text
-            wx:else
-            class="pill {{item.status === 'done' ? 'pill-green' : 'pill-warm'}}"
-            style="font-size: 21rpx; padding: 4rpx 12rpx;"
-            data-idx="{{item.idx}}"
-            catchtap="toggleStandardImportItemStatus"
-          >{{standardImportFilter === '体检' ? (item.status === 'done' ? '已完成' : '待完成') : (item.status === 'done' ? '已接种' : '待接种')}}</text>
-        </view>
-      </view>
-    </scroll-view>
-    <button class="btn-primary" style="margin-top: 20rpx;" bindtap="submitStandardImport">确认导入已选（{{standardSelectedCount}} 项）</button>
+      </scroll-view>
+    </view>
+    <view class="plan-modal-footer" catchtouchmove="noop">
+      <button class="btn-primary" disabled="{{submitting}}" bindtap="submitStandardImport">确认导入已选（{{standardSelectedCount}} 项）</button>
+    </view>
   </view>
 </view>
 
 <!-- 弹窗4：添加/编辑就诊记录（含照片留档与复诊提醒） -->
-<view wx:if="{{showModal === 'visit'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal">
-  <view class="modal-sheet" catchtap="noop">
-    <view class="modal-header">
+<view wx:if="{{showModal === 'visit'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}">
+  <view class="plan-modal-backdrop" catchtouchmove="noop" bindtap="closeModal"></view>
+  <view class="modal-sheet plan-modal-sheet" catchtap="noop">
+    <view class="modal-header plan-modal-header" catchtouchmove="noop">
       <text class="modal-title">{{editingRecordId ? '✏️ 编辑就诊记录' : '🏥 记录就诊情况'}}</text>
       <text class="modal-close" bindtap="closeModal">关闭</text>
     </view>
-    <view class="form-item">
-      <text class="form-label">医院名称 *</text>
-      <view class="hospital-input-wrap">
-        <input
-          class="form-input hospital-input"
-          placeholder="例如：市儿童医院（可点右侧选历史医院）"
-          value="{{visitForm.hospital}}"
-          bindinput="onVisitHospitalInput"
-          bindfocus="onHospitalFocus"
-          bindblur="onHospitalBlur"
-        />
-        <view wx:if="{{hospitalHistory.length > 0}}" class="hospital-drop-btn" bindtap="onToggleHospitalDropdown">
-          {{showHospitalDropdown ? '收起 ▲' : '历史 ▼'}}
-        </view>
-      </view>
-      <view wx:if="{{showHospitalDropdown && filteredHospitals.length > 0}}" class="hospital-dropdown">
-        <view
-          wx:for="{{filteredHospitals}}"
-          wx:key="*this"
-          class="hospital-option {{visitForm.hospital === item ? 'hospital-option-active' : ''}}"
-          data-val="{{item}}"
-          bindtap="onSelectHistoryHospital"
-        >
-          <text class="hospital-option-name">🏥 {{item}}</text>
-          <text wx:if="{{visitForm.hospital === item}}" class="hospital-option-check">✓</text>
-        </view>
-      </view>
-    </view>
-    <view class="form-item">
-      <text class="form-label">就诊科室</text>
-      <view class="chip-group">
-        <view wx:for="{{visitDepartments}}" wx:key="*this" class="chip chip-sm {{visitForm.department === item ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="onVisitSelectDept">{{item}}</view>
-      </view>
-    </view>
-    <view class="form-item">
-      <text class="form-label">主要症状 / 诊断</text>
-      <input class="form-input" placeholder="例如：急性上呼吸道感染，咽部略红" value="{{visitForm.diagnosis}}" data-field="diagnosis" bindinput="onVisitInput" />
-    </view>
-    <view class="form-row-2">
-      <view class="form-item half">
-        <text class="form-label">就诊日期</text>
-        <picker mode="date" value="{{visitForm.date}}" data-field="date" bindchange="onVisitInput"><view class="picker-box">{{visitForm.date}}</view></picker>
-      </view>
-      <view class="form-item half">
-        <text class="form-label">就诊时间</text>
-        <picker mode="time" value="{{visitForm.time}}" data-field="time" bindchange="onVisitInput"><view class="picker-box">{{visitForm.time}}</view></picker>
-      </view>
-    </view>
-    <view class="form-item">
-      <view class="followup-picker-head">
-        <text class="form-label" style="margin-bottom: 0;">医嘱 / 用药说明</text>
-        <text class="clear-link" bindtap="onPasteVisitNote">✨ 粘贴并提炼诊断/用药</text>
-      </view>
-      <textarea
-        class="form-textarea"
-        auto-height
-        maxlength="1000"
-        placeholder="可手动填写，或拍下方化验单/处方自动提炼诊断与用药说明"
-        value="{{visitForm.note}}"
-        data-field="note"
-        bindinput="onVisitInput"
-      />
-    </view>
-    <view class="form-item">
-      <view class="switch-row" style="margin-bottom: 12rpx;">
-        <text class="form-label" style="margin-bottom: 0;">📷 化验单 / 处方 / 药盒照片（最多3张）</text>
-      </view>
-      <view class="switch-row auto-ocr-bar">
-        <text class="auto-ocr-label">✨ 拍照后仅提炼诊断与用药说明（自动过滤无关文字）</text>
-        <switch checked="{{autoOcrVisitPhoto}}" color="#F28C5A" bindchange="onToggleAutoOcr" />
-      </view>
-      <view wx:if="{{ocrLoading}}" class="ocr-status-bar">🔍 正在识别并归纳诊断与用药说明，请稍候...</view>
-      <view class="photo-uploader">
-        <view wx:for="{{visitForm.photos}}" wx:key="*this" class="photo-slot-wrap">
-          <view class="photo-slot">
-            <image
-              wx:if="{{visitPhotoUrlMap[item] && !visitPhotoBrokenMap[item]}}"
-              src="{{visitPhotoUrlMap[item]}}"
-              mode="aspectFill"
-              class="photo-slot-img"
-              data-raw="{{item}}"
-              data-urls="{{visitForm.photos}}"
-              data-current="{{item}}"
-              binderror="onVisitPhotoError"
-              bindtap="onPreviewVisitPhotos"
-            />
-            <view
-              wx:else
-              class="photo-slot-img photo-thumb-fallback"
-              data-urls="{{visitForm.photos}}"
-              data-current="{{item}}"
-              bindtap="onPreviewVisitPhotos"
-            >
-              <text class="photo-fallback-icon">🖼️</text>
-              <text class="photo-fallback-text">{{visitPhotoBrokenMap[item] ? '点此查看' : '加载中'}}</text>
+    <view class="plan-modal-scroll-wrap">
+      <scroll-view scroll-y="{{true}}" class="plan-modal-scroll">
+        <view class="plan-modal-scroll-inner">
+          <view class="form-item">
+            <text class="form-label">医院名称 *</text>
+            <view class="hospital-input-wrap">
+              <input
+                class="form-input hospital-input"
+                placeholder="例如：市儿童医院（可点右侧选历史医院）"
+                value="{{visitForm.hospital}}"
+                bindinput="onVisitHospitalInput"
+                bindfocus="onHospitalFocus"
+                bindblur="onHospitalBlur"
+              />
+              <view wx:if="{{hospitalHistory.length > 0}}" class="hospital-drop-btn" catchtouchstart="onHospitalOptionTouchStart" bindtap="onToggleHospitalDropdown">
+                {{showHospitalDropdown ? '收起 ▲' : '历史 ▼'}}
+              </view>
             </view>
-            <view class="photo-remove" data-idx="{{index}}" catchtap="onRemoveVisitPhoto">×</view>
+            <view wx:if="{{showHospitalDropdown && filteredHospitals.length > 0}}" class="hospital-dropdown">
+              <view
+                wx:for="{{filteredHospitals}}"
+                wx:key="*this"
+                class="hospital-option {{visitForm.hospital === item ? 'hospital-option-active' : ''}}"
+                data-val="{{item}}"
+                catchtouchstart="onHospitalOptionTouchStart"
+                bindtap="onSelectHistoryHospital"
+              >
+                <text class="hospital-option-name">🏥 {{item}}</text>
+                <text wx:if="{{visitForm.hospital === item}}" class="hospital-option-check">✓</text>
+              </view>
+            </view>
           </view>
-          <view class="photo-ocr-btn" data-idx="{{index}}" bindtap="onOcrSinglePhoto">🔍 提炼诊断/用药</view>
+          <view class="form-item">
+            <text class="form-label">就诊科室</text>
+            <view class="chip-group">
+              <view wx:for="{{visitDepartments}}" wx:key="*this" class="chip chip-sm {{visitForm.department === item ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="onVisitSelectDept">{{item}}</view>
+            </view>
+          </view>
+          <view class="form-item">
+            <text class="form-label">主要症状 / 诊断</text>
+            <input class="form-input" placeholder="例如：急性上呼吸道感染，咽部略红" value="{{visitForm.diagnosis}}" data-field="diagnosis" bindinput="onVisitInput" />
+          </view>
+          <view class="form-row-2">
+            <view class="form-item half">
+              <text class="form-label">就诊日期</text>
+              <picker mode="date" value="{{visitForm.date}}" end="{{todayStr}}" data-field="date" bindchange="onVisitInput"><view class="picker-box">{{visitForm.date}}</view></picker>
+            </view>
+            <view class="form-item half">
+              <text class="form-label">就诊时间</text>
+              <picker mode="time" value="{{visitForm.time}}" data-field="time" bindchange="onVisitInput"><view class="picker-box">{{visitForm.time}}</view></picker>
+            </view>
+          </view>
+          <view class="form-item">
+            <view class="followup-picker-head">
+              <text class="form-label" style="margin-bottom: 0;">医嘱 / 用药说明</text>
+              <text class="clear-link" bindtap="onPasteVisitNote">✨ 粘贴并提炼诊断/用药</text>
+            </view>
+            <textarea
+              class="form-textarea"
+              auto-height
+              maxlength="1000"
+              placeholder="可手动填写，或复制处方/化验单文字后点右上角「粘贴并提炼」"
+              value="{{visitForm.note}}"
+              data-field="note"
+              bindinput="onVisitInput"
+            />
+          </view>
+          <view class="form-item">
+            <view class="switch-row" style="margin-bottom: 12rpx;">
+              <text class="form-label" style="margin-bottom: 0;">📷 化验单 / 处方 / 药盒照片（最多3张）</text>
+            </view>
+            <view wx:if="{{isCloudMode}}" class="switch-row auto-ocr-bar">
+              <text class="auto-ocr-label">✨ 拍照后自动提炼诊断与用药说明</text>
+              <switch checked="{{autoOcrVisitPhoto}}" color="#F28C5A" bindchange="onToggleAutoOcr" />
+            </view>
+            <view wx:else class="ocr-local-tip">💡 拍照留档后，可长按原图提取文字再点上方「粘贴并提炼」自动填入</view>
+            <view wx:if="{{ocrLoading}}" class="ocr-status-bar">🔍 正在识别并归纳诊断与用药说明，请稍候...</view>
+            <view class="photo-uploader">
+              <view wx:for="{{visitForm.photos}}" wx:key="*this" class="photo-slot-wrap">
+                <view class="photo-slot">
+                  <image
+                    wx:if="{{visitPhotoUrlMap[item] && !visitPhotoBrokenMap[item]}}"
+                    src="{{visitPhotoUrlMap[item]}}"
+                    mode="aspectFill"
+                    class="photo-slot-img"
+                    data-raw="{{item}}"
+                    data-urls="{{visitForm.photos}}"
+                    data-current="{{item}}"
+                    binderror="onVisitPhotoError"
+                    bindtap="onPreviewVisitPhotos"
+                  />
+                  <view
+                    wx:else
+                    class="photo-slot-img photo-thumb-fallback"
+                    data-urls="{{visitForm.photos}}"
+                    data-current="{{item}}"
+                    bindtap="onPreviewVisitPhotos"
+                  >
+                    <text class="photo-fallback-icon">🖼️</text>
+                    <text class="photo-fallback-text">{{visitPhotoBrokenMap[item] ? '点此查看' : '加载中'}}</text>
+                  </view>
+                  <view class="photo-remove" data-idx="{{index}}" catchtap="onRemoveVisitPhoto">×</view>
+                </view>
+                <view wx:if="{{isCloudMode}}" class="photo-ocr-btn" data-idx="{{index}}" bindtap="onOcrSinglePhoto">🔍 提炼诊断/用药</view>
+              </view>
+              <view wx:if="{{visitForm.photos.length < 3}}" class="photo-add-box" bindtap="onChooseVisitPhotos">
+                <text class="photo-add-plus">+</text>
+                <text class="photo-add-text">拍照/相册</text>
+              </view>
+            </view>
+          </view>
+          <view class="form-item">
+            <view class="followup-picker-head">
+              <text class="form-label" style="margin-bottom: 0;">📅 复诊日期（选填）</text>
+              <text wx:if="{{visitForm.followUpDate}}" class="clear-link" bindtap="onClearFollowUpDate">清除</text>
+            </view>
+            <picker mode="date" value="{{visitForm.followUpDate || visitForm.date}}" data-field="followUpDate" bindchange="onVisitInput">
+              <view class="picker-box">{{visitForm.followUpDate || '点击选择复诊日期（选填）'}}</view>
+            </picker>
+          </view>
+          <view wx:if="{{visitForm.followUpDate}}" class="form-item switch-row" style="margin-bottom: 8rpx;">
+            <text class="form-label" style="margin-bottom: 0;">{{editingRecordId ? '📌 同步新增/更新首页「复诊提醒」待办' : '📌 同步生成首页「复诊提醒」待办'}}</text>
+            <switch checked="{{visitForm.syncFollowUpTodo}}" color="#F28C5A" bindchange="onVisitSyncFollowUpSwitch" />
+          </view>
         </view>
-        <view wx:if="{{visitForm.photos.length < 3}}" class="photo-add-box" bindtap="onChooseVisitPhotos">
-          <text class="photo-add-plus">+</text>
-          <text class="photo-add-text">拍照/相册</text>
-        </view>
-      </view>
+      </scroll-view>
     </view>
-    <view class="form-item">
-      <view class="followup-picker-head">
-        <text class="form-label" style="margin-bottom: 0;">📅 复诊日期（选填）</text>
-        <text wx:if="{{visitForm.followUpDate}}" class="clear-link" bindtap="onClearFollowUpDate">清除</text>
-      </view>
-      <picker mode="date" value="{{visitForm.followUpDate || visitForm.date}}" data-field="followUpDate" bindchange="onVisitInput">
-        <view class="picker-box">{{visitForm.followUpDate || '点击选择复诊日期（选填）'}}</view>
-      </picker>
+    <view class="plan-modal-footer" catchtouchmove="noop">
+      <button class="btn-primary" disabled="{{submitting}}" bindtap="submitVisit">{{editingRecordId ? '保存修改' : '保存就诊记录'}}</button>
     </view>
-    <view wx:if="{{!editingRecordId && visitForm.followUpDate}}" class="form-item switch-row">
-      <text class="form-label" style="margin-bottom: 0;">📌 同步生成首页「复诊提醒」待办</text>
-      <switch checked="{{visitForm.syncFollowUpTodo}}" color="#F28C5A" bindchange="onVisitSyncFollowUpSwitch" />
-    </view>
-    <button class="btn-primary" bindtap="submitVisit">{{editingRecordId ? '保存修改' : '保存就诊记录'}}</button>
   </view>
 </view>
 
 <!-- 弹窗5：添加/编辑体温记录（含测温部位、±0.1℃微调、联动记录退烧药） -->
-<view wx:if="{{showModal === 'temp'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal">
-  <view class="modal-sheet" catchtap="noop">
-    <view class="modal-header">
+<view wx:if="{{showModal === 'temp'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}">
+  <view class="plan-modal-backdrop" catchtouchmove="noop" bindtap="closeModal"></view>
+  <view class="modal-sheet plan-modal-sheet" catchtap="noop">
+    <view class="modal-header plan-modal-header" catchtouchmove="noop">
       <text class="modal-title">{{editingRecordId ? '✏️ 编辑体温记录' : '🌡️ 记录体温与症状'}}</text>
       <text class="modal-close" bindtap="closeModal">关闭</text>
     </view>
-    <view class="form-item">
-      <text class="form-label">体温（℃）</text>
-      <view class="temp-stepper-row">
-        <view class="step-btn" data-delta="-0.1" bindtap="onStepTemp">-0.1</view>
-        <input class="form-input temp-input" type="digit" value="{{tempForm.temperature}}" data-field="temperature" bindinput="onTempInput" />
-        <view class="step-btn" data-delta="0.1" bindtap="onStepTemp">+0.1</view>
-      </view>
-      <view class="chip-group" style="margin-top: 12rpx;">
-        <view class="chip chip-sm" data-val="36.8" bindtap="onQuickTemp">36.8℃</view>
-        <view class="chip chip-sm" data-val="37.6" bindtap="onQuickTemp">37.6℃</view>
-        <view class="chip chip-sm" data-val="38.5" bindtap="onQuickTemp">38.5℃</view>
-        <view class="chip chip-sm" data-val="39.0" bindtap="onQuickTemp">39.0℃</view>
-      </view>
-    </view>
-    <view class="form-item">
-      <text class="form-label">测温部位</text>
-      <view class="chip-group">
-        <view wx:for="{{tempMethods}}" wx:key="*this" class="chip chip-sm {{tempForm.tempMethod === item ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="onSelectTempMethod">{{item}}</view>
-      </view>
-    </view>
-    <view class="form-item">
-      <text class="form-label">伴随症状（可多选）</text>
-      <view class="chip-group">
-        <view wx:for="{{symptomTags}}" wx:key="*this" class="chip chip-sm {{tempSymptomMap[item] ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="onToggleSymptom">{{item}}</view>
-      </view>
-      <input
-        wx:if="{{tempSymptomMap['其他']}}"
-        class="form-input"
-        style="margin-top: 12rpx;"
-        placeholder="请手动填写其他症状，如：红眼、声音嘶哑、耳痛"
-        value="{{tempForm.otherSymptom}}"
-        data-field="otherSymptom"
-        bindinput="onTempInput"
-      />
-    </view>
+    <view class="plan-modal-scroll-wrap">
+      <scroll-view scroll-y="{{true}}" class="plan-modal-scroll">
+        <view class="plan-modal-scroll-inner">
+          <view class="form-item">
+            <text class="form-label">体温（℃）</text>
+            <view class="temp-stepper-row">
+              <view class="step-btn" data-delta="-0.1" bindtap="onStepTemp">-0.1</view>
+              <input class="form-input temp-input" type="digit" value="{{tempForm.temperature}}" data-field="temperature" bindinput="onTempInput" />
+              <view class="step-btn" data-delta="0.1" bindtap="onStepTemp">+0.1</view>
+            </view>
+            <view class="chip-group" style="margin-top: 12rpx;">
+              <view class="chip chip-sm" data-val="36.8" bindtap="onQuickTemp">36.8℃</view>
+              <view class="chip chip-sm" data-val="37.6" bindtap="onQuickTemp">37.6℃</view>
+              <view class="chip chip-sm" data-val="38.5" bindtap="onQuickTemp">38.5℃</view>
+              <view class="chip chip-sm" data-val="39.0" bindtap="onQuickTemp">39.0℃</view>
+            </view>
+          </view>
+          <view class="form-item">
+            <text class="form-label">测温部位</text>
+            <view class="chip-group">
+              <view wx:for="{{tempMethods}}" wx:key="*this" class="chip chip-sm {{tempForm.tempMethod === item ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="onSelectTempMethod">{{item}}</view>
+            </view>
+          </view>
+          <view class="form-item">
+            <text class="form-label">伴随症状（可多选）</text>
+            <view class="chip-group">
+              <view wx:for="{{symptomTags}}" wx:key="*this" class="chip chip-sm {{tempSymptomMap[item] ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="onToggleSymptom">{{item}}</view>
+            </view>
+            <input
+              wx:if="{{tempSymptomMap['其他']}}"
+              class="form-input"
+              style="margin-top: 12rpx;"
+              placeholder="请手动填写其他症状，如：红眼、声音嘶哑、耳痛"
+              value="{{tempForm.otherSymptom}}"
+              data-field="otherSymptom"
+              bindinput="onTempInput"
+            />
+          </view>
 
-    <!-- 联动记录本次用药 -->
-    <view class="form-item switch-row link-med-box">
-      <text class="form-label" style="margin-bottom: 0;">💊 同时记录本次退烧/用药（曲线自动标“药”）</text>
-      <switch checked="{{tempForm.withMedicine}}" color="#F28C5A" bindchange="onToggleTempWithMedicine" />
-    </view>
-    <view wx:if="{{tempForm.withMedicine}}" class="link-med-panel">
-      <view class="form-item">
-        <view class="followup-picker-head">
-          <text class="form-label" style="margin-bottom: 0;">药品名称 *（点 × 可删，手填保存后自动加入）</text>
-          <text wx:if="{{medicinePresetItems.length === 0}}" class="clear-link" bindtap="onResetMedicinePresets">恢复默认</text>
-        </view>
-        <view class="chip-group" style="margin-bottom: 10rpx;">
-          <view wx:for="{{medicinePresetItems}}" wx:key="name" class="med-chip-wrap">
-            <view class="chip chip-sm {{tempForm.medicine === item.name ? 'chip-active' : ''}}" data-val="{{item.name}}" bindtap="onTempSelectMedicine">{{item.name}}</view>
-            <text class="med-chip-del" data-val="{{item.name}}" catchtap="onDeleteCustomMedicine">×</text>
+          <!-- 联动记录本次用药 -->
+          <view class="form-item switch-row link-med-box">
+            <text class="form-label" style="margin-bottom: 0;">💊 同时记录本次退烧/用药（曲线自动标“药”）</text>
+            <switch checked="{{tempForm.withMedicine}}" color="#F28C5A" bindchange="onToggleTempWithMedicine" />
+          </view>
+          <view wx:if="{{tempForm.withMedicine}}" class="link-med-panel">
+            <view class="form-item">
+              <view class="followup-picker-head">
+                <text class="form-label" style="margin-bottom: 0;">药品名称 *（点 × 可删，手填保存后自动加入）</text>
+                <text wx:if="{{medicinePresetItems.length === 0}}" class="clear-link" bindtap="onResetMedicinePresets">恢复默认</text>
+              </view>
+              <view class="chip-group" style="margin-bottom: 10rpx;">
+                <view wx:for="{{medicinePresetItems}}" wx:key="name" class="med-chip-wrap">
+                  <view class="chip chip-sm {{tempForm.medicine === item.name ? 'chip-active' : ''}}" data-val="{{item.name}}" bindtap="onTempSelectMedicine">{{item.name}}</view>
+                  <text class="med-chip-del" data-val="{{item.name}}" catchtap="onDeleteCustomMedicine">×</text>
+                </view>
+              </view>
+              <input class="form-input" placeholder="或手动输入药品名称" value="{{tempForm.medicine}}" data-field="medicine" bindinput="onTempInput" />
+            </view>
+            <view wx:if="{{tempDosageHint}}" class="dosage-ref-box">
+              <view class="dosage-ref-head">
+                <text class="dosage-ref-title">⚖️ {{tempDosageHint.drugLabel}}</text>
+                <text class="dosage-ref-weight {{tempDosageHint.isWeightStale ? 'dosage-ref-weight-stale' : ''}}" bindtap="goGrowthFromDosage">{{tempDosageHint.weightText}} · 更新体重 ›</text>
+              </view>
+              <view wx:if="{{tempDosageHint.isWeightStale}}" class="dosage-ref-stale">{{tempDosageHint.staleWeightTip}}</view>
+              <view wx:for="{{tempDosageHint.lines}}" wx:key="*this" class="dosage-ref-line">{{item}}</view>
+              <view class="dosage-ref-warn">{{tempDosageHint.warning}}</view>
+            </view>
+            <view class="form-item">
+              <text class="form-label">用药剂量</text>
+              <input class="form-input" placeholder="例如：4ml / 半包" value="{{tempForm.dosage}}" data-field="dosage" bindinput="onTempInput" />
+            </view>
+            <view class="form-item">
+              <text class="form-label">⏰ 下次吃药提醒（可快选，也可手动填间隔小时）</text>
+              <view class="chip-group">
+                <view
+                  wx:for="{{medicineRemindIntervals}}"
+                  wx:key="hours"
+                  class="chip chip-sm {{tempForm.remindHours === item.hours ? 'chip-active' : ''}}"
+                  data-hours="{{item.hours}}"
+                  bindtap="onTempRemindInterval"
+                >{{item.label}}</view>
+              </view>
+              <view class="custom-interval-row">
+                <input class="form-input custom-interval-input" type="digit" placeholder="手动填间隔小时，如：3、5、24" value="{{tempForm.customRemindHours}}" bindinput="onTempCustomRemindInput" />
+                <text class="custom-interval-unit">小时后</text>
+              </view>
+              <view wx:if="{{tempForm.nextRemindPreview}}" class="remind-preview-tip">{{tempForm.nextRemindPreview}}</view>
+            </view>
+            <view wx:if="{{tempForm.remindHours > 0}}" class="form-item switch-row" style="margin-bottom: 0;">
+              <text class="form-label" style="margin-bottom: 0;">🔔 同步设手机通知</text>
+              <switch checked="{{tempForm.syncPhoneNotice}}" color="#F28C5A" bindchange="onTempSyncSwitch" />
+            </view>
+          </view>
+
+          <view class="form-row-2">
+            <view class="form-item half">
+              <view class="followup-picker-head">
+                <text class="form-label" style="margin-bottom: 0;">日期</text>
+                <view style="display:flex;gap:10rpx;">
+                  <text class="clear-link" data-form="tempForm" data-offset="0" bindtap="onQuickModalDate">今天</text>
+                  <text class="clear-link" data-form="tempForm" data-offset="-1" bindtap="onQuickModalDate">昨天</text>
+                </view>
+              </view>
+              <picker mode="date" value="{{tempForm.date}}" end="{{todayStr}}" data-field="date" bindchange="onTempInput"><view class="picker-box">{{tempForm.date}}</view></picker>
+            </view>
+            <view class="form-item half">
+              <text class="form-label">时间</text>
+              <picker mode="time" value="{{tempForm.time}}" data-field="time" bindchange="onTempInput"><view class="picker-box">{{tempForm.time}}</view></picker>
+            </view>
+          </view>
+          <view class="form-item" style="margin-bottom: 8rpx;">
+            <text class="form-label">观察备注</text>
+            <input class="form-input" placeholder="选填，如：精神尚可、贴退热贴" value="{{tempForm.note}}" data-field="note" bindinput="onTempInput" />
           </view>
         </view>
-        <input class="form-input" placeholder="或手动输入药品名称" value="{{tempForm.medicine}}" data-field="medicine" bindinput="onTempInput" />
-      </view>
-      <view wx:if="{{tempDosageHint}}" class="dosage-ref-box">
-        <view class="dosage-ref-head">
-          <text class="dosage-ref-title">⚖️ {{tempDosageHint.drugLabel}}</text>
-          <text class="dosage-ref-weight" bindtap="goGrowthFromDosage">{{tempDosageHint.weightText}}{{tempDosageHint.weightText === '暂无近期体重' ? ' · 去录入 ›' : ''}}</text>
-        </view>
-        <view wx:for="{{tempDosageHint.lines}}" wx:key="*this" class="dosage-ref-line">{{item}}</view>
-        <view class="dosage-ref-warn">{{tempDosageHint.warning}}</view>
-      </view>
-      <view class="form-item">
-        <text class="form-label">用药剂量</text>
-        <input class="form-input" placeholder="例如：4ml / 半包" value="{{tempForm.dosage}}" data-field="dosage" bindinput="onTempInput" />
-      </view>
-      <view class="form-item">
-        <text class="form-label">⏰ 下次吃药提醒（可快选，也可手动填间隔小时）</text>
-        <view class="chip-group">
-          <view
-            wx:for="{{medicineRemindIntervals}}"
-            wx:key="hours"
-            class="chip chip-sm {{tempForm.remindHours === item.hours ? 'chip-active' : ''}}"
-            data-hours="{{item.hours}}"
-            bindtap="onTempRemindInterval"
-          >{{item.label}}</view>
-        </view>
-        <view class="custom-interval-row">
-          <input class="form-input custom-interval-input" type="digit" placeholder="手动填间隔小时，如：3、5、24" value="{{tempForm.customRemindHours}}" bindinput="onTempCustomRemindInput" />
-          <text class="custom-interval-unit">小时后</text>
-        </view>
-        <view wx:if="{{tempForm.nextRemindPreview}}" class="remind-preview-tip">{{tempForm.nextRemindPreview}}</view>
-      </view>
-      <view wx:if="{{tempForm.remindHours > 0}}" class="form-item switch-row" style="margin-bottom: 0;">
-        <text class="form-label" style="margin-bottom: 0;">🔔 同步设手机通知</text>
-        <switch checked="{{tempForm.syncPhoneNotice}}" color="#F28C5A" bindchange="onTempSyncSwitch" />
-      </view>
+      </scroll-view>
     </view>
-
-    <view class="form-row-2">
-      <view class="form-item half">
-        <view class="followup-picker-head">
-          <text class="form-label" style="margin-bottom: 0;">日期</text>
-          <view style="display:flex;gap:10rpx;">
-            <text class="clear-link" data-form="tempForm" data-offset="0" bindtap="onQuickModalDate">今天</text>
-            <text class="clear-link" data-form="tempForm" data-offset="-1" bindtap="onQuickModalDate">昨天</text>
-          </view>
-        </view>
-        <picker mode="date" value="{{tempForm.date}}" data-field="date" bindchange="onTempInput"><view class="picker-box">{{tempForm.date}}</view></picker>
-      </view>
-      <view class="form-item half">
-        <text class="form-label">时间</text>
-        <picker mode="time" value="{{tempForm.time}}" data-field="time" bindchange="onTempInput"><view class="picker-box">{{tempForm.time}}</view></picker>
-      </view>
+    <view class="plan-modal-footer" catchtouchmove="noop">
+      <button class="btn-primary" disabled="{{submitting}}" bindtap="submitTemp">{{editingRecordId ? '保存修改' : '保存体温记录'}}</button>
     </view>
-    <view class="form-item">
-      <text class="form-label">观察备注</text>
-      <input class="form-input" placeholder="选填，如：精神尚可、贴退热贴" value="{{tempForm.note}}" data-field="note" bindinput="onTempInput" />
-    </view>
-    <button class="btn-primary" bindtap="submitTemp">{{editingRecordId ? '保存修改' : '保存体温记录'}}</button>
   </view>
 </view>
 
 <!-- 弹窗6：添加/编辑用药记录（含可选关联体温） -->
-<view wx:if="{{showModal === 'medicine'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal">
-  <view class="modal-sheet" catchtap="noop">
-    <view class="modal-header">
+<view wx:if="{{showModal === 'medicine'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}">
+  <view class="plan-modal-backdrop" catchtouchmove="noop" bindtap="closeModal"></view>
+  <view class="modal-sheet plan-modal-sheet" catchtap="noop">
+    <view class="modal-header plan-modal-header" catchtouchmove="noop">
       <text class="modal-title">{{editingRecordId ? '✏️ 编辑用药记录' : '💊 记录宝宝用药'}}</text>
       <text class="modal-close" bindtap="closeModal">关闭</text>
     </view>
-    <view class="form-item">
-      <view class="followup-picker-head">
-        <text class="form-label" style="margin-bottom: 0;">药品名称 *（点 × 可删，手填保存后自动加入）</text>
-        <text wx:if="{{medicinePresetItems.length === 0}}" class="clear-link" bindtap="onResetMedicinePresets">恢复默认</text>
-      </view>
-      <view class="chip-group" style="margin-bottom: 12rpx;">
-        <view wx:for="{{medicinePresetItems}}" wx:key="name" class="med-chip-wrap">
-          <view class="chip chip-sm {{medicineForm.medicine === item.name ? 'chip-active' : ''}}" data-val="{{item.name}}" bindtap="onSelectMedicine">{{item.name}}</view>
-          <text class="med-chip-del" data-val="{{item.name}}" catchtap="onDeleteCustomMedicine">×</text>
-        </view>
-      </view>
-      <input class="form-input" placeholder="或手动输入药品名称" value="{{medicineForm.medicine}}" data-field="medicine" bindinput="onMedicineInput" />
-    </view>
-    <view wx:if="{{medicineDosageHint}}" class="dosage-ref-box">
-      <view class="dosage-ref-head">
-        <text class="dosage-ref-title">⚖️ {{medicineDosageHint.drugLabel}}</text>
-        <text class="dosage-ref-weight" bindtap="goGrowthFromDosage">{{medicineDosageHint.weightText}}{{medicineDosageHint.weightText === '暂无近期体重' ? ' · 去录入 ›' : ''}}</text>
-      </view>
-      <view wx:for="{{medicineDosageHint.lines}}" wx:key="*this" class="dosage-ref-line">{{item}}</view>
-      <view class="dosage-ref-warn">{{medicineDosageHint.warning}}</view>
-    </view>
-    <view class="form-row-2">
-      <view class="form-item half">
-        <text class="form-label">用药剂量</text>
-        <input class="form-input" placeholder="例如：4ml / 半包" value="{{medicineForm.dosage}}" data-field="dosage" bindinput="onMedicineInput" />
-      </view>
-      <view class="form-item half">
-        <text class="form-label">当时体温（选填℃）</text>
-        <input class="form-input" type="digit" placeholder="如 38.7" value="{{medicineForm.temperature}}" data-field="temperature" bindinput="onMedicineInput" />
-      </view>
-    </view>
-    <view wx:if="{{medicineForm.temperature}}" class="form-item">
-      <text class="form-label">测温部位</text>
-      <view class="chip-group">
-        <view wx:for="{{tempMethods}}" wx:key="*this" class="chip chip-sm {{medicineForm.tempMethod === item ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="onMedicineTempMethod">{{item}}</view>
-      </view>
-    </view>
-    <view class="form-row-2">
-      <view class="form-item half">
-        <view class="followup-picker-head">
-          <text class="form-label" style="margin-bottom: 0;">日期</text>
-          <view style="display:flex;gap:10rpx;">
-            <text class="clear-link" data-form="medicineForm" data-offset="0" bindtap="onQuickModalDate">今天</text>
-            <text class="clear-link" data-form="medicineForm" data-offset="-1" bindtap="onQuickModalDate">昨天</text>
+    <view class="plan-modal-scroll-wrap">
+      <scroll-view scroll-y="{{true}}" class="plan-modal-scroll">
+        <view class="plan-modal-scroll-inner">
+          <view class="form-item">
+            <view class="followup-picker-head">
+              <text class="form-label" style="margin-bottom: 0;">药品名称 *（点 × 可删，手填保存后自动加入）</text>
+              <text wx:if="{{medicinePresetItems.length === 0}}" class="clear-link" bindtap="onResetMedicinePresets">恢复默认</text>
+            </view>
+            <view class="chip-group" style="margin-bottom: 12rpx;">
+              <view wx:for="{{medicinePresetItems}}" wx:key="name" class="med-chip-wrap">
+                <view class="chip chip-sm {{medicineForm.medicine === item.name ? 'chip-active' : ''}}" data-val="{{item.name}}" bindtap="onSelectMedicine">{{item.name}}</view>
+                <text class="med-chip-del" data-val="{{item.name}}" catchtap="onDeleteCustomMedicine">×</text>
+              </view>
+            </view>
+            <input class="form-input" placeholder="或手动输入药品名称" value="{{medicineForm.medicine}}" data-field="medicine" bindinput="onMedicineInput" />
+          </view>
+          <view wx:if="{{medicineDosageHint}}" class="dosage-ref-box">
+            <view class="dosage-ref-head">
+              <text class="dosage-ref-title">⚖️ {{medicineDosageHint.drugLabel}}</text>
+              <text class="dosage-ref-weight {{medicineDosageHint.isWeightStale ? 'dosage-ref-weight-stale' : ''}}" bindtap="goGrowthFromDosage">{{medicineDosageHint.weightText}} · 更新体重 ›</text>
+            </view>
+            <view wx:if="{{medicineDosageHint.isWeightStale}}" class="dosage-ref-stale">{{medicineDosageHint.staleWeightTip}}</view>
+            <view wx:for="{{medicineDosageHint.lines}}" wx:key="*this" class="dosage-ref-line">{{item}}</view>
+            <view class="dosage-ref-warn">{{medicineDosageHint.warning}}</view>
+          </view>
+          <view class="form-row-2">
+            <view class="form-item half">
+              <text class="form-label">用药剂量</text>
+              <input class="form-input" placeholder="例如：4ml / 半包" value="{{medicineForm.dosage}}" data-field="dosage" bindinput="onMedicineInput" />
+            </view>
+            <view class="form-item half">
+              <text class="form-label">当时体温（选填℃）</text>
+              <input class="form-input" type="digit" placeholder="如 38.7" value="{{medicineForm.temperature}}" data-field="temperature" bindinput="onMedicineInput" />
+            </view>
+          </view>
+          <view wx:if="{{medicineForm.temperature}}" class="form-item">
+            <text class="form-label">测温部位</text>
+            <view class="chip-group">
+              <view wx:for="{{tempMethods}}" wx:key="*this" class="chip chip-sm {{medicineForm.tempMethod === item ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="onMedicineTempMethod">{{item}}</view>
+            </view>
+          </view>
+          <view class="form-row-2">
+            <view class="form-item half">
+              <view class="followup-picker-head">
+                <text class="form-label" style="margin-bottom: 0;">日期</text>
+                <view style="display:flex;gap:10rpx;">
+                  <text class="clear-link" data-form="medicineForm" data-offset="0" bindtap="onQuickModalDate">今天</text>
+                  <text class="clear-link" data-form="medicineForm" data-offset="-1" bindtap="onQuickModalDate">昨天</text>
+                </view>
+              </view>
+              <picker mode="date" value="{{medicineForm.date}}" end="{{todayStr}}" data-field="date" bindchange="onMedicineInput"><view class="picker-box">{{medicineForm.date}}</view></picker>
+            </view>
+            <view class="form-item half">
+              <text class="form-label">时间</text>
+              <picker mode="time" value="{{medicineForm.time}}" data-field="time" bindchange="onMedicineInput"><view class="picker-box">{{medicineForm.time}}</view></picker>
+            </view>
+          </view>
+          <view class="form-item">
+            <text class="form-label">⏰ 下次吃药提醒（可快选，也可手动填间隔小时）</text>
+            <view class="chip-group">
+              <view
+                wx:for="{{medicineRemindIntervals}}"
+                wx:key="hours"
+                class="chip chip-sm {{medicineForm.remindHours === item.hours ? 'chip-active' : ''}}"
+                data-hours="{{item.hours}}"
+                bindtap="onMedicineRemindInterval"
+              >{{item.label}}</view>
+            </view>
+            <view class="custom-interval-row">
+              <input class="form-input custom-interval-input" type="digit" placeholder="手动填间隔小时，如：3、5、24" value="{{medicineForm.customRemindHours}}" bindinput="onMedicineCustomRemindInput" />
+              <text class="custom-interval-unit">小时后</text>
+            </view>
+            <view wx:if="{{medicineForm.nextRemindPreview}}" class="remind-preview-tip">{{medicineForm.nextRemindPreview}}</view>
+          </view>
+          <view wx:if="{{medicineForm.remindHours > 0}}" class="form-item switch-row">
+            <text class="form-label" style="margin-bottom: 0;">🔔 同步添加到手机通知弹窗（系统日历）</text>
+            <switch checked="{{medicineForm.syncPhoneNotice}}" color="#F28C5A" bindchange="onMedicineSyncSwitch" />
+          </view>
+          <view class="form-item" style="margin-bottom: 8rpx;">
+            <text class="form-label">备注</text>
+            <input class="form-input" placeholder="选填，如：服药后40分钟出汗" value="{{medicineForm.note}}" data-field="note" bindinput="onMedicineInput" />
           </view>
         </view>
-        <picker mode="date" value="{{medicineForm.date}}" data-field="date" bindchange="onMedicineInput"><view class="picker-box">{{medicineForm.date}}</view></picker>
-      </view>
-      <view class="form-item half">
-        <text class="form-label">时间</text>
-        <picker mode="time" value="{{medicineForm.time}}" data-field="time" bindchange="onMedicineInput"><view class="picker-box">{{medicineForm.time}}</view></picker>
-      </view>
+      </scroll-view>
     </view>
-    <view class="form-item">
-      <text class="form-label">⏰ 下次吃药提醒（可快选，也可手动填间隔小时）</text>
-      <view class="chip-group">
-        <view
-          wx:for="{{medicineRemindIntervals}}"
-          wx:key="hours"
-          class="chip chip-sm {{medicineForm.remindHours === item.hours ? 'chip-active' : ''}}"
-          data-hours="{{item.hours}}"
-          bindtap="onMedicineRemindInterval"
-        >{{item.label}}</view>
-      </view>
-      <view class="custom-interval-row">
-        <input class="form-input custom-interval-input" type="digit" placeholder="手动填间隔小时，如：3、5、24" value="{{medicineForm.customRemindHours}}" bindinput="onMedicineCustomRemindInput" />
-        <text class="custom-interval-unit">小时后</text>
-      </view>
-      <view wx:if="{{medicineForm.nextRemindPreview}}" class="remind-preview-tip">{{medicineForm.nextRemindPreview}}</view>
+    <view class="plan-modal-footer" catchtouchmove="noop">
+      <button class="btn-primary" disabled="{{submitting}}" bindtap="submitMedicine">{{editingRecordId ? '保存修改' : '保存用药记录'}}</button>
     </view>
-    <view wx:if="{{medicineForm.remindHours > 0}}" class="form-item switch-row">
-      <text class="form-label" style="margin-bottom: 0;">🔔 同步添加到手机通知弹窗（系统日历）</text>
-      <switch checked="{{medicineForm.syncPhoneNotice}}" color="#F28C5A" bindchange="onMedicineSyncSwitch" />
-    </view>
-    <view class="form-item">
-      <text class="form-label">备注</text>
-      <input class="form-input" placeholder="选填，如：服药后40分钟出汗" value="{{medicineForm.note}}" data-field="note" bindinput="onMedicineInput" />
-    </view>
-    <button class="btn-primary" bindtap="submitMedicine">{{editingRecordId ? '保存修改' : '保存用药记录'}}</button>
   </view>
 </view>
 
 <!-- 弹窗7：添加/编辑尿量记录 -->
-<view wx:if="{{showModal === 'urine'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal">
-  <view class="modal-sheet" catchtap="noop">
-    <view class="modal-header">
+<view wx:if="{{showModal === 'urine'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}">
+  <view class="plan-modal-backdrop" catchtouchmove="noop" bindtap="closeModal"></view>
+  <view class="modal-sheet plan-modal-sheet" catchtap="noop">
+    <view class="modal-header plan-modal-header" catchtouchmove="noop">
       <text class="modal-title">{{editingRecordId ? '✏️ 编辑尿量记录' : '💦 记录宝宝尿量'}}</text>
       <text class="modal-close" bindtap="closeModal">关闭</text>
     </view>
-    <view class="form-item">
-      <text class="form-label">尿量 / 尿布湿度</text>
-      <view class="chip-group">
-        <view wx:for="{{urineVolumes}}" wx:key="*this" class="chip chip-sm {{urineForm.volume === item ? 'chip-active' : ''}}" data-field="volume" data-val="{{item}}" bindtap="onUrineSelect">{{item}}</view>
+    <view class="plan-modal-scroll-wrap">
+      <scroll-view scroll-y="{{true}}" class="plan-modal-scroll">
+        <view class="plan-modal-scroll-inner">
+          <view class="form-item">
+            <text class="form-label">尿量 / 尿布湿度</text>
+            <view class="chip-group">
+              <view wx:for="{{urineVolumes}}" wx:key="*this" class="chip chip-sm {{urineForm.volume === item ? 'chip-active' : ''}}" data-field="volume" data-val="{{item}}" bindtap="onUrineSelect">{{item}}</view>
+            </view>
+          </view>
+          <view class="form-item">
+            <text class="form-label">尿液颜色</text>
+            <view class="chip-group">
+              <view wx:for="{{urineColors}}" wx:key="*this" class="chip chip-sm {{urineForm.color === item ? 'chip-active' : ''}}" data-field="color" data-val="{{item}}" bindtap="onUrineSelect">{{item}}</view>
+            </view>
+          </view>
+          <view class="form-item">
+            <text class="form-label">排尿伴随状态</text>
+            <view class="chip-group">
+              <view wx:for="{{urineStates}}" wx:key="*this" class="chip chip-sm {{urineForm.state === item ? 'chip-active' : ''}}" data-field="state" data-val="{{item}}" bindtap="onUrineSelect">{{item}}</view>
+            </view>
+          </view>
+          <view class="form-row-2">
+            <view class="form-item half">
+              <text class="form-label">日期</text>
+              <picker mode="date" value="{{urineForm.date}}" end="{{todayStr}}" data-field="date" bindchange="onUrineInput"><view class="picker-box">{{urineForm.date}}</view></picker>
+            </view>
+            <view class="form-item half">
+              <text class="form-label">时间</text>
+              <picker mode="time" value="{{urineForm.time}}" data-field="time" bindchange="onUrineInput"><view class="picker-box">{{urineForm.time}}</view></picker>
+            </view>
+          </view>
+          <view class="form-item" style="margin-bottom: 8rpx;">
+            <text class="form-label">观察备注（选填）</text>
+            <input class="form-input" placeholder="如：发烧后喝了120ml温水，尿布很重" value="{{urineForm.note}}" data-field="note" bindinput="onUrineInput" />
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+    <view class="plan-modal-footer" catchtouchmove="noop">
+      <button class="btn-primary" disabled="{{submitting}}" bindtap="submitUrine">{{editingRecordId ? '保存修改' : '保存尿量记录'}}</button>
+    </view>
+  </view>
+</view>
+
+<!-- 弹窗8：看医生用病情摘要预览与编辑 -->
+<view wx:if="{{showModal === 'medicalSummary'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}">
+  <view class="plan-modal-backdrop" catchtouchmove="noop" bindtap="closeModal"></view>
+  <view class="modal-sheet plan-modal-sheet" catchtap="noop">
+    <view class="modal-header plan-modal-header" catchtouchmove="noop">
+      <text class="modal-title">📋 病情摘要预览（{{medicalSummaryRangeLabel}}）</text>
+      <text class="modal-close" bindtap="closeModal">关闭</text>
+    </view>
+    <view class="plan-modal-scroll-wrap">
+      <scroll-view scroll-y="{{true}}" class="plan-modal-scroll">
+        <view class="plan-modal-scroll-inner">
+          <view class="card-subtitle" style="margin-bottom: 14rpx;">已自动汇总体温、用药、过敏、最新体重及排尿/排便记录，可直接增删微调后复制发给医生</view>
+          <textarea
+            class="form-textarea summary-preview-textarea"
+            maxlength="4000"
+            value="{{medicalSummaryText}}"
+            bindinput="onMedicalSummaryInput"
+          />
+        </view>
+      </scroll-view>
+    </view>
+    <view class="plan-modal-footer" catchtouchmove="noop">
+      <view class="summary-modal-actions">
+        <button class="btn-secondary summary-reset-btn" bindtap="onResetMedicalSummary">重置原文</button>
+        <button class="btn-primary summary-copy-btn" bindtap="confirmCopyMedicalSummary">复制病情摘要</button>
       </view>
     </view>
-    <view class="form-item">
-      <text class="form-label">尿液颜色</text>
-      <view class="chip-group">
-        <view wx:for="{{urineColors}}" wx:key="*this" class="chip chip-sm {{urineForm.color === item ? 'chip-active' : ''}}" data-field="color" data-val="{{item}}" bindtap="onUrineSelect">{{item}}</view>
-      </view>
-    </view>
-    <view class="form-item">
-      <text class="form-label">排尿伴随状态</text>
-      <view class="chip-group">
-        <view wx:for="{{urineStates}}" wx:key="*this" class="chip chip-sm {{urineForm.state === item ? 'chip-active' : ''}}" data-field="state" data-val="{{item}}" bindtap="onUrineSelect">{{item}}</view>
-      </view>
-    </view>
-    <view class="form-row-2">
-      <view class="form-item half">
-        <text class="form-label">日期</text>
-        <picker mode="date" value="{{urineForm.date}}" data-field="date" bindchange="onUrineInput"><view class="picker-box">{{urineForm.date}}</view></picker>
-      </view>
-      <view class="form-item half">
-        <text class="form-label">时间</text>
-        <picker mode="time" value="{{urineForm.time}}" data-field="time" bindchange="onUrineInput"><view class="picker-box">{{urineForm.time}}</view></picker>
-      </view>
-    </view>
-    <view class="form-item">
-      <text class="form-label">观察备注（选填）</text>
-      <input class="form-input" placeholder="如：发烧后喝了120ml温水，尿布很重" value="{{urineForm.note}}" data-field="note" bindinput="onUrineInput" />
-    </view>
-    <button class="btn-primary" bindtap="submitUrine">{{editingRecordId ? '保存修改' : '保存尿量记录'}}</button>
   </view>
 </view>

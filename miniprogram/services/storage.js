@@ -1520,8 +1520,8 @@ async function addPlan(plan) {
     title: String(plan.title || '').trim(),
     dueDate: plan.dueDate || formatDate(Date.now()),
     targetMonth: Number(plan.targetMonth) || 0,
-    status: 'pending',
-    doneDate: '',
+    status: plan.status === 'done' ? 'done' : 'pending',
+    doneDate: plan.status === 'done' ? (plan.doneDate || plan.dueDate || formatDate(Date.now())) : '',
     note: String(plan.note || '').trim(),
     creatorRole: db.member.role || '妈妈',
     createdAt: Date.now()
@@ -1633,7 +1633,7 @@ async function ocrImage(fileID) {
     return {
       ok: false,
       localDemo: true,
-      error: '开通微信云开发后可自动提取照片文字；当前可先复制文字后点“粘贴文字”'
+      error: '当前暂未开启照片自动识字，可长按原图提取文字后点“粘贴并提炼”'
     };
   }
   try {
