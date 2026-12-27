@@ -9,11 +9,85 @@ const SICK_PERIOD_WINDOW_MS = 48 * 3600000;
 const SICK_FEVER_THRESHOLD = 37.3;
 const ROUTINE_VISIT_DEPTS = ['儿保科', '口腔科', '眼科'];
 
+const IBUPROFEN_RE = /布洛芬|美林|托恩|芬必得|ibuprofen/i;
+const ACETAMINOPHEN_RE = /对乙酰|乙酰氨基酚|泰诺林|扑热息痛|百服宁|必理通|安佳热|退热栓|acetaminophen|paracetamol|tylenol/i;
+
+function identifyAntipyretic(medicineName) {
+  const s = String(medicineName || '').trim();
+  if (!s) return null;
+  if (IBUPROFEN_RE.test(s)) {
+    return { key: 'ibuprofen', name: '布洛芬(美林)', minHours: 6 };
+  }
+  if (ACETAMINOPHEN_RE.test(s)) {
+    return { key: 'acetaminophen', name: '对乙酰氨基酚(泰诺林)', minHours: 4 };
+  }
+  return null;
+}
+
 function getAntipyreticMinHours(medicineName) {
-  const s = String(medicineName || '');
-  if (/布洛芬|美林/.test(s)) return 6;
-  if (/对乙酰|泰诺林/.test(s)) return 4;
-  return 0;
+  const drug = identifyAntipyretic(medicineName);
+  return drug ? drug.minHours : 0;
+}
+
+function evaluateAntipyreticSafety({ medicine, recordTime, records, excludeRecordId }) {
+  const drug = identifyAntipyretic(medicine);
+  if (!drug) {
+    return {
+      hasWarning: false,
+      warnMsgs: [],
+      drug: null,
+      count24h: 0,
+      minDiffHours: 99,
+      hasAlternateIn24h: false
+    };
+  }
+  const targetTs = Number(recordTime) || Date.now();
+  const nearby24h = (records || []).filter((r) => {
+    if (!r || r.type !== 'health' || !r.payload || !r.payload.medicine) return false;
+    if (excludeRecordId && r._id === excludeRecordId) return false;
+    return Math.abs(targetTs - Number(r.recordTime || 0)) <= 24 * 3600000;
+  });
+
+  const sameDrugRecs = nearby24h.filter((r) => {
+    const other = identifyAntipyretic(r.payload.medicine);
+    return other && other.key === drug.key;
+  });
+  const count24h = sameDrugRecs.length;
+  let minDiffHours = 99;
+  sameDrugRecs.forEach((r) => {
+    const diffH = Math.abs(targetTs - Number(r.recordTime || 0)) / 3600000;
+    if (diffH < minDiffHours) minDiffHours = diffH;
+  });
+
+  const otherDrugRecs = nearby24h.filter((r) => {
+    const other = identifyAntipyretic(r.payload.medicine);
+    return other && other.key !== drug.key;
+  });
+
+  const warnMsgs = [];
+  if (minDiffHours < drug.minHours) {
+    warnMsgs.push(
+      `距离最近一次同类退烧药仅 ${minDiffHours.toFixed(1)} 小时（${
+        drug.key === 'ibuprofen' ? '布洛芬建议间隔至少 6 小时' : '对乙酰氨基酚建议间隔至少 4~6 小时'
+      }）`
+    );
+  }
+  if (count24h >= 4) {
+    warnMsgs.push(`24 小时内已记录 ${count24h} 次同类退烧药（一般不超过 4 次）`);
+  }
+  if (otherDrugRecs.length > 0) {
+    const altName = drug.key === 'ibuprofen' ? '对乙酰氨基酚(泰诺林)' : '布洛芬(美林)';
+    warnMsgs.push(`24 小时内还记录过 ${altName}，一般不建议自行交替混用两种退烧药`);
+  }
+
+  return {
+    hasWarning: warnMsgs.length > 0,
+    warnMsgs,
+    drug,
+    count24h,
+    minDiffHours,
+    hasAlternateIn24h: otherDrugRecs.length > 0
+  };
 }
 
 function isIllnessVisit(r) {
@@ -644,5 +718,7 @@ function buildTodayReminders(records, plans, todos, nowTs, options) {
 module.exports = {
   buildTodayReminders,
   isIllnessVisit,
-  getAntipyreticMinHours
+  identifyAntipyretic,
+  getAntipyreticMinHours,
+  evaluateAntipyreticSafety
 };

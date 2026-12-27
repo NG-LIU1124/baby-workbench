@@ -50,21 +50,23 @@ const STANDARD_PLANS_0_TO_6 = [
 function generatePlansForBaby(birthDateStr, nowTs) {
   const now = nowTs != null ? nowTs : Date.now();
   const ageInfo = calcBabyAge(birthDateStr, now);
-  const curMonths = ageInfo.totalMonths || 0;
+  const curMonths = ageInfo.totalMonths != null ? ageInfo.totalMonths : 0;
 
   return STANDARD_PLANS_0_TO_6.map((item, idx) => {
     const dueDate = addMonthsToDateStr(birthDateStr, item.targetMonth);
-    const isPastOld = item.targetMonth < curMonths - 2;
+    const isPastAge = item.targetMonth < curMonths - 2;
     return {
       _id: `plan_std_${item.targetMonth}_${idx}`,
       category: item.category,
       title: item.title,
       targetMonth: item.targetMonth,
       dueDate,
-      status: isPastOld ? 'done' : 'pending',
-      doneDate: isPastOld ? dueDate : '',
+      status: 'pending',
+      doneDate: '',
+      isPastAge,
       note: item.note,
       creatorRole: '系统标准',
+      source: 'standard',
       createdAt: now
     };
   });
@@ -193,22 +195,27 @@ const OPTIONAL_VACCINE_GROUPS = [
   }
 ];
 
+function getOptionalDoseTitle(groupKey, dose, nowTs) {
+  const rawTitle = String((dose && dose.title) || '').trim();
+  if (groupKey === 'flu' && dose && dose.relativeDays != null) {
+    const year = new Date(nowTs != null ? nowTs : Date.now()).getFullYear();
+    return rawTitle.replace('本季', `${year}季`);
+  }
+  return rawTitle;
+}
+
 function generateOptionalVaccinePlans(birthDateStr, selectedKeys, nowTs) {
   const now = nowTs != null ? nowTs : Date.now();
   const keys = Array.isArray(selectedKeys) ? selectedKeys : [];
-  const year = new Date(now).getFullYear();
   const result = [];
 
   OPTIONAL_VACCINE_GROUPS.forEach((group) => {
     if (!keys.includes(group.key)) return;
     group.doses.forEach((dose, idx) => {
       let dueDate;
-      let title = dose.title;
+      const title = getOptionalDoseTitle(group.key, dose, now);
       if (dose.relativeDays != null) {
         dueDate = formatDate(now + dose.relativeDays * 86400000);
-        if (group.key === 'flu') {
-          title = title.replace('本季', `${year}季`);
-        }
       } else {
         dueDate = birthDateStr
           ? addMonthsToDateStr(birthDateStr, dose.targetMonth)
@@ -224,6 +231,7 @@ function generateOptionalVaccinePlans(birthDateStr, selectedKeys, nowTs) {
         doneDate: '',
         note: dose.note,
         creatorRole: '二类推荐',
+        source: 'optional',
         createdAt: now
       });
     });
@@ -252,6 +260,10 @@ function computeStandardPlanRecalcUpdates(plans, newBirthDate) {
     if (!p || p.status === 'done') return;
     const cat = String(p.category || '').trim();
     const title = String(p.title || '').trim();
+    // 二类自费疫苗与按季度接种的流感疫苗不参与出生日期标准计划重算
+    if (p.creatorRole === '二类推荐' || p.source === 'optional' || /流感疫苗/.test(title)) {
+      return;
+    }
     const keyDue = stdKeyMap[`${cat}_${title}`];
     const titleDue = stdTitleMap[title];
     const isSystemStd = p.creatorRole === '系统标准' || p.source === 'standard';
@@ -280,6 +292,7 @@ module.exports = {
   STANDARD_PLANS_0_TO_6,
   STANDARD_PLANS_1_TO_6: STANDARD_PLANS_0_TO_6,
   OPTIONAL_VACCINE_GROUPS,
+  getOptionalDoseTitle,
   generatePlansForBaby,
   generateOptionalVaccinePlans,
   getPlanCountdown,

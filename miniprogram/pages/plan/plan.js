@@ -11,6 +11,7 @@ const {
 } = require('../../utils/date');
 const {
   OPTIONAL_VACCINE_GROUPS,
+  getOptionalDoseTitle,
   generatePlansForBaby,
   generateOptionalVaccinePlans,
   getPlanCountdown
@@ -18,6 +19,7 @@ const {
 const { drawTempChart } = require('../../utils/chart');
 const { extractMedicalInfo } = require('../../utils/medicalOcr');
 const { buildAntipyreticDosageHint } = require('../../utils/aiPrompt');
+const { identifyAntipyretic, evaluateAntipyreticSafety } = require('../../utils/reminders');
 const {
   buildMedicineCalendarPayload,
   buildPlanCalendarPayload,
@@ -88,15 +90,18 @@ function analyzeAntipyretics(rawHealth, now) {
   const recent48h = medRecords.filter((r) => now - r.recordTime >= 0 && now - r.recordTime <= 48 * 3600000);
 
   const defs = [
-    { key: 'ibuprofen', name: '布洛芬(美林)', re: /布洛芬|美林/, minHours: 6 },
-    { key: 'acetaminophen', name: '对乙酰氨基酚(泰诺林)', re: /对乙酰|泰诺林/, minHours: 4 }
+    { key: 'ibuprofen', name: '布洛芬(美林)', minHours: 6 },
+    { key: 'acetaminophen', name: '对乙酰氨基酚(泰诺林)', minHours: 4 }
   ];
 
   const antipyreticStats = [];
   let anyWarn = false;
 
   defs.forEach((def) => {
-    const matched48h = recent48h.filter((r) => def.re.test(r.payload.medicine));
+    const matched48h = recent48h.filter((r) => {
+      const drug = identifyAntipyretic(r.payload.medicine);
+      return drug && drug.key === def.key;
+    });
     if (matched48h.length === 0) return;
 
     const latest = matched48h[0];
@@ -174,6 +179,8 @@ Page({
     showHospitalDropdown: false,
     autoOcrVisitPhoto: true,
     ocrLoading: false,
+    visitPhotoUrlMap: {},
+    visitPhotoBrokenMap: {},
     visitGroups: [],
     visitTotal: 0,
     visitHasMore: false,
@@ -183,6 +190,7 @@ Page({
     tempRanges: TEMP_RANGES,
     tempRange: '3d',
     tempRangeLabel: '近3天',
+    tempChartImg: '',
     tempGroups: [],
     tempTotal: 0,
     tempHasMore: false,
@@ -243,6 +251,8 @@ Page({
     selectedOptionalKeys: ['pcv13', 'ev71', 'varicella'],
     selectedOptionalMap: { pcv13: true, ev71: true, varicella: true },
     optionalExistingTitleMap: {},
+    standardImportSource: 'standard', // 'standard' | 'optional'
+    standardHasPastAge: false,
     standardImportList: [],
     standardImportFilter: 'all',
     standardSelectedCount: 0,
@@ -517,6 +527,14 @@ Page({
     });
 
     const grouped = groupRecordsByDate(mapped, this.data.visitLimit, now);
+    const visiblePhotos = [];
+    grouped.groups.forEach((g) => {
+      (g.items || []).forEach((it) => {
+        (it.photos || []).forEach((u) => {
+          if (u) visiblePhotos.push(u);
+        });
+      });
+    });
     this.setData({
       hospitalHistory,
       visitGroups: grouped.groups,
@@ -524,6 +542,82 @@ Page({
       visitHasMore: grouped.hasMore,
       visitRemaining: grouped.remaining
     });
+    this.resolveVisitPhotoUrls(visiblePhotos);
+  },
+
+  async resolveVisitPhotoUrls(urls) {
+    const list = Array.from(new Set((urls || []).map((u) => String(u || '').trim()).filter(Boolean)));
+    if (list.length === 0) return;
+    if (!this._visitPhotoUrlCache) this._visitPhotoUrlCache = {};
+
+    const nextUrlMap = { ...(this.data.visitPhotoUrlMap || {}) };
+    let urlChanged = false;
+    const needCloudResolve = [];
+    list.forEach((raw) => {
+      if (!raw.startsWith('cloud://')) {
+        if (nextUrlMap[raw] !== raw) {
+          nextUrlMap[raw] = raw;
+          urlChanged = true;
+        }
+      } else if (this._visitPhotoUrlCache[raw]) {
+        if (nextUrlMap[raw] !== this._visitPhotoUrlCache[raw]) {
+          nextUrlMap[raw] = this._visitPhotoUrlCache[raw];
+          urlChanged = true;
+        }
+      } else {
+        needCloudResolve.push(raw);
+      }
+    });
+    if (urlChanged) {
+      this.setData({ visitPhotoUrlMap: nextUrlMap });
+    }
+    if (needCloudResolve.length === 0) return;
+
+    try {
+      const resolvedList = await storage.resolveTempFileUrls(needCloudResolve);
+      const updatedUrlMap = { ...(this.data.visitPhotoUrlMap || {}) };
+      const updatedBrokenMap = { ...(this.data.visitPhotoBrokenMap || {}) };
+      let hasUrlUpdate = false;
+      let hasBrokenUpdate = false;
+      needCloudResolve.forEach((raw, idx) => {
+        const resolved = resolvedList && resolvedList[idx];
+        if (resolved && !String(resolved).startsWith('cloud://')) {
+          this._visitPhotoUrlCache[raw] = resolved;
+          updatedUrlMap[raw] = resolved;
+          hasUrlUpdate = true;
+          if (updatedBrokenMap[raw]) {
+            delete updatedBrokenMap[raw];
+            hasBrokenUpdate = true;
+          }
+        } else {
+          updatedBrokenMap[raw] = true;
+          hasBrokenUpdate = true;
+        }
+      });
+      const patch = {};
+      if (hasUrlUpdate) patch.visitPhotoUrlMap = updatedUrlMap;
+      if (hasBrokenUpdate) patch.visitPhotoBrokenMap = updatedBrokenMap;
+      if (Object.keys(patch).length > 0) {
+        this.setData(patch);
+      }
+    } catch (e) {
+      const updatedBrokenMap = { ...(this.data.visitPhotoBrokenMap || {}) };
+      needCloudResolve.forEach((raw) => {
+        updatedBrokenMap[raw] = true;
+      });
+      this.setData({ visitPhotoBrokenMap: updatedBrokenMap });
+    }
+  },
+
+  onVisitPhotoError(e) {
+    const raw = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.raw;
+    if (!raw) return;
+    if (this._visitPhotoUrlCache && this._visitPhotoUrlCache[raw]) {
+      delete this._visitPhotoUrlCache[raw];
+    }
+    const updatedBrokenMap = { ...(this.data.visitPhotoBrokenMap || {}) };
+    updatedBrokenMap[raw] = true;
+    this.setData({ visitPhotoBrokenMap: updatedBrokenMap });
   },
 
   getFilteredHealthByRange(raw, rangeKey, now) {
@@ -792,32 +886,48 @@ Page({
   },
 
   renderTempCanvas() {
-    const query = wx.createSelectorQuery().in(this);
-    query
-      .select('#tempChart')
-      .fields({ node: true, size: true })
-      .exec((res) => {
-        if (!res || !res[0] || !res[0].node) return;
-        const { node, width, height } = res[0];
-        const drawW = width || 320;
-        const drawH = height || 180;
-        drawTempChart(node, drawW, drawH, this._rangedHealth || this._rawHealth || [], {
-          elderMode: this.data.elderMode
+    if (this.data.activeTab !== 'temp' || this.data.showModal) return;
+    const seq = (this._tempChartSeq = (this._tempChartSeq || 0) + 1);
+    const drawNow = () => {
+      if (seq !== this._tempChartSeq || this.data.activeTab !== 'temp' || this.data.showModal) return;
+      const query = wx.createSelectorQuery().in(this);
+      query
+        .select('#tempChart')
+        .fields({ node: true, size: true })
+        .exec((res) => {
+          if (seq !== this._tempChartSeq || this.data.activeTab !== 'temp' || this.data.showModal) return;
+          if (!res || !res[0] || !res[0].node) return;
+          const { node, width, height } = res[0];
+          const drawW = width || 320;
+          const drawH = height || 180;
+          drawTempChart(node, drawW, drawH, this._rangedHealth || this._rawHealth || [], {
+            elderMode: this.data.elderMode
+          });
+          if (typeof wx.canvasToTempFilePath === 'function') {
+            setTimeout(() => {
+              if (seq !== this._tempChartSeq || this.data.activeTab !== 'temp' || this.data.showModal) return;
+              wx.canvasToTempFilePath({
+                canvas: node,
+                success: (r) => {
+                  if (seq !== this._tempChartSeq || this.data.activeTab !== 'temp' || this.data.showModal) return;
+                  if (r && r.tempFilePath) {
+                    this.setData({ tempChartImg: r.tempFilePath });
+                  }
+                },
+                fail: () => {}
+              });
+            }, 80);
+          }
         });
-        if (typeof wx.canvasToTempFilePath === 'function') {
-          setTimeout(() => {
-            wx.canvasToTempFilePath({
-              canvas: node,
-              success: (r) => {
-                if (r && r.tempFilePath) {
-                  this.setData({ tempChartImg: r.tempFilePath });
-                }
-              },
-              fail: () => {}
-            });
-          }, 80);
-        }
+    };
+
+    if (this.data.tempChartImg) {
+      this.setData({ tempChartImg: '' }, () => {
+        setTimeout(drawNow, 30);
       });
+    } else {
+      drawNow();
+    }
   },
 
   copyMedicalSummary() {
@@ -850,6 +960,7 @@ Page({
 
     const previewList = rawList.map((item, idx) => {
       const exists = existingSet.has(String(item.title || '').trim());
+      const isPastAge = Boolean(item.isPastAge);
       return {
         idx,
         category: item.category,
@@ -858,16 +969,22 @@ Page({
         monthLabel: item.targetMonth === 0 ? '出生' : `${item.targetMonth}月龄`,
         dueDate: item.dueDate,
         note: item.note,
-        status: item.status, // 'done' | 'pending'
-        doneDate: item.doneDate || '',
+        status: 'pending',
+        doneDate: '',
+        isPastAge,
+        creatorRole: '系统标准',
+        source: 'standard',
         alreadyExists: exists,
-        checked: !exists
+        checked: !exists && !isPastAge
       };
     });
 
     const selectedCount = previewList.filter((it) => it.checked && !it.alreadyExists).length;
+    const hasPastAge = previewList.some((it) => it.isPastAge && !it.alreadyExists);
     this.setData({
       showModal: 'standardImport',
+      standardImportSource: 'standard',
+      standardHasPastAge: hasPastAge,
       standardImportFilter: targetCategory,
       standardImportList: previewList,
       standardSelectedCount: selectedCount
@@ -901,9 +1018,14 @@ Page({
     list[idx] = {
       ...target,
       status: nextStatus,
-      doneDate: nextStatus === 'done' ? target.dueDate : ''
+      doneDate: nextStatus === 'done' ? target.dueDate : '',
+      checked: nextStatus === 'done' ? true : target.checked
     };
-    this.setData({ standardImportList: list });
+    const selectedCount = list.filter((it) => it.checked && !it.alreadyExists).length;
+    this.setData({
+      standardImportList: list,
+      standardSelectedCount: selectedCount
+    });
   },
 
   selectAllStandardImport() {
@@ -931,12 +1053,15 @@ Page({
   },
 
   async submitStandardImport() {
+    if (this._submitting) return;
     const selected = (this.data.standardImportList || []).filter((it) => it.checked && !it.alreadyExists);
     if (selected.length === 0) {
       return wx.showToast({ title: '请至少勾选一项未导入的计划', icon: 'none' });
     }
+    const isOptional = this.data.standardImportSource === 'optional';
+    const now = Date.now();
     const plans = selected.map((it) => ({
-      _id: `plan_std_${it.targetMonth}_${it.idx}_${Date.now()}`,
+      _id: `${isOptional ? 'plan_opt' : 'plan_std'}_${it.targetMonth}_${it.idx}_${now}`,
       category: it.category,
       title: it.title,
       targetMonth: it.targetMonth,
@@ -944,9 +1069,11 @@ Page({
       status: it.status,
       doneDate: it.status === 'done' ? it.doneDate || it.dueDate : '',
       note: it.note,
-      creatorRole: '系统标准',
-      createdAt: Date.now()
+      creatorRole: it.creatorRole || (isOptional ? '二类推荐' : '系统标准'),
+      source: it.source || (isOptional ? 'optional' : 'standard'),
+      createdAt: now
     }));
+    this._submitting = true;
     wx.showLoading({ title: '正在导入已选计划...' });
     try {
       await storage.batchInitPlans(plans);
@@ -956,16 +1083,20 @@ Page({
       this.loadData();
     } catch (err) {
       wx.hideLoading();
-      wx.showToast({ title: err.message || '导入失败', icon: 'none' });
+      wx.showToast({ title: (err && err.message) || '导入失败', icon: 'none' });
+    } finally {
+      this._submitting = false;
     }
   },
 
   openOptionalVaccineModal() {
+    const now = Date.now();
     const existingSet = new Set((this._rawPlans || []).map((p) => String(p.title || '').trim()));
     const groupDoneMap = {};
     OPTIONAL_VACCINE_GROUPS.forEach((g) => {
       const doses = g.doses || [];
-      groupDoneMap[g.key] = doses.length > 0 && doses.every((d) => existingSet.has(String(d.title || '').trim()));
+      groupDoneMap[g.key] =
+        doses.length > 0 && doses.every((d) => existingSet.has(getOptionalDoseTitle(g.key, d, now)));
     });
     const curKeys = this.data.selectedOptionalKeys || [];
     const map = {};
@@ -1005,6 +1136,23 @@ Page({
       return wx.showToast({ title: '请至少选择一种二类疫苗', icon: 'none' });
     }
     const birthDate = (this._baby && this._baby.birthDate) || '';
+    const needsBirthDate = OPTIONAL_VACCINE_GROUPS.some(
+      (g) => keys.includes(g.key) && (g.doses || []).some((d) => d.relativeDays == null)
+    );
+    if (!birthDate && needsBirthDate) {
+      wx.showModal({
+        title: '请先设置宝宝出生日期',
+        content: '所选二类疫苗需根据出生日期推算建议接种月龄，请先前往「家庭」页设置宝宝出生日期。',
+        confirmText: '去设置',
+        success: (res) => {
+          if (res.confirm) {
+            this.setData({ showModal: '' });
+            wx.switchTab({ url: '/pages/family/family' });
+          }
+        }
+      });
+      return;
+    }
     const existingSet = new Set((this._rawPlans || []).map((p) => String(p.title || '').trim()));
     const rawList = generateOptionalVaccinePlans(birthDate, keys);
     // 展示挑选预览弹窗，让家长核对每一针的日期与「待接种 / 已接种」状态，绝不默认捏造已接种日期
@@ -1020,6 +1168,9 @@ Page({
         note: item.note,
         status: 'pending',
         doneDate: '',
+        isPastAge: false,
+        creatorRole: item.creatorRole || '二类推荐',
+        source: 'optional',
         alreadyExists: exists,
         checked: !exists
       };
@@ -1030,6 +1181,8 @@ Page({
     }
     this.setData({
       showModal: 'standardImport',
+      standardImportSource: 'optional',
+      standardHasPastAge: false,
       standardImportFilter: '疫苗',
       standardImportList: previewList,
       standardSelectedCount: selectedCount
@@ -1146,14 +1299,22 @@ Page({
 
   confirmDeletePlan(e) {
     const id = e.currentTarget.dataset.id;
+    if (!id) return;
     wx.showModal({
       title: '删除这项计划？',
       content: '删除后全家成员都将移除该条提醒。',
       confirmColor: '#E55B5B',
       success: async (res) => {
-        if (res.confirm) {
+        if (!res.confirm) return;
+        wx.showLoading({ title: '删除中...' });
+        try {
           await storage.deletePlan(id);
+          wx.hideLoading();
+          wx.showToast({ title: '已删除计划', icon: 'success' });
           this.loadData();
+        } catch (err) {
+          wx.hideLoading();
+          wx.showToast({ title: (err && err.message) || '删除失败，请重试', icon: 'none' });
         }
       }
     });
@@ -1161,16 +1322,94 @@ Page({
 
   confirmDeleteRecord(e) {
     const id = e.currentTarget.dataset.id;
+    if (!id) return;
+    const target = (this._allRecords || []).find((r) => r._id === id);
+    const p = (target && target.payload) || {};
+    const isHealth = Boolean(target && target.type === 'health');
+    const hasTempOrSym =
+      isHealth &&
+      (Number(p.temperature) > 0 || (Array.isArray(p.symptoms) && p.symptoms.length > 0));
+    const hasMed = isHealth && Boolean(String(p.medicine || '').trim());
+    const isCombined = Boolean(hasTempOrSym && hasMed);
+
+    const doDeleteWhole = async () => {
+      wx.showLoading({ title: '删除中...' });
+      try {
+        await storage.deleteRecord(id);
+        wx.hideLoading();
+        wx.showToast({ title: '已删除', icon: 'success' });
+        this.loadData();
+      } catch (err) {
+        wx.hideLoading();
+        wx.showToast({ title: (err && err.message) || '删除失败，请重试', icon: 'none' });
+      }
+    };
+
+    if (isCombined) {
+      const fromMedicine = this.data.activeTab === 'medicine';
+      const medLabel = `${p.medicine}${p.dosage ? ' ' + p.dosage : ''}`;
+      const tempLabel = Number(p.temperature) > 0 ? `${Number(p.temperature).toFixed(1)}℃` : '症状记录';
+      const onlySideLabel = fromMedicine
+        ? `仅清除用药（保留 ${tempLabel}）`
+        : `仅清除体温/症状（保留 ${p.medicine} 计时）`;
+      const wholeLabel = fromMedicine
+        ? `整条删除（同时删掉 ${tempLabel}）`
+        : `整条删除（同时删掉 ${p.medicine}）`;
+
+      wx.showActionSheet({
+        alertText: `该记录同时包含体温（${tempLabel}）与用药（${medLabel}），整条删除会一并移除另一侧数据并影响退烧药安全计时`,
+        itemList: [onlySideLabel, wholeLabel],
+        success: async (res) => {
+          if (res.tapIndex === 0) {
+            const nextPayload = fromMedicine
+              ? {
+                  ...p,
+                  medicine: '',
+                  dosage: '',
+                  remindIntervalHours: 0,
+                  nextRemindAt: 0
+                }
+              : {
+                  ...p,
+                  temperature: '',
+                  tempMethod: '',
+                  symptoms: []
+                };
+            wx.showLoading({ title: '更新中...' });
+            try {
+              await storage.updateRecord({ id, recordTime: target.recordTime, payload: nextPayload });
+              wx.hideLoading();
+              wx.showToast({
+                title: fromMedicine ? '已清除用药，体温已保留' : '已清除体温，用药已保留',
+                icon: 'success'
+              });
+              this.loadData();
+            } catch (err) {
+              wx.hideLoading();
+              wx.showToast({ title: (err && err.message) || '操作失败，请重试', icon: 'none' });
+            }
+          } else if (res.tapIndex === 1) {
+            wx.showModal({
+              title: '确认整条删除？',
+              content: `将一并删除关联的${fromMedicine ? `体温/症状（${tempLabel}）` : `用药记录（${medLabel}）并影响退烧药安全计时`}，全家成员同步移除。`,
+              confirmText: '确认删除',
+              confirmColor: '#E55B5B',
+              success: (mRes) => {
+                if (mRes.confirm) doDeleteWhole();
+              }
+            });
+          }
+        }
+      });
+      return;
+    }
+
     wx.showModal({
       title: '删除这条记录？',
       content: '删除后全家成员都将同步移除。',
       confirmColor: '#E55B5B',
-      success: async (res) => {
-        if (res.confirm) {
-          await storage.deleteRecord(id);
-          wx.showToast({ title: '已删除', icon: 'success' });
-          this.loadData();
-        }
+      success: (res) => {
+        if (res.confirm) doDeleteWhole();
       }
     });
   },
@@ -1284,6 +1523,7 @@ Page({
     const presetNames = (this.data.medicinePresetItems || []).map((it) => it.name);
 
     if (mode === 'visit') {
+      const photos = Array.isArray(p.photos) ? p.photos.slice() : [];
       this.setData({
         showModal: 'visit',
         editingRecordId: target._id,
@@ -1296,11 +1536,12 @@ Page({
           note: p.note || '',
           date,
           time,
-          photos: Array.isArray(p.photos) ? p.photos.slice() : [],
+          photos,
           followUpDate: p.followUpDate || '',
           syncFollowUpTodo: false
         }
       });
+      this.resolveVisitPhotoUrls(photos);
     } else if (mode === 'temp') {
       const med = p.medicine || '';
       const matchedPreset = presetNames.includes(med) ? med : '';
@@ -1650,7 +1891,9 @@ Page({
           const savedPath = await storage.uploadImage(p, 'visit_photos');
           if (savedPath) uploaded.push(savedPath);
         }
-        this.setData({ 'visitForm.photos': current.concat(uploaded).slice(0, 3) });
+        const nextPhotos = current.concat(uploaded).slice(0, 3);
+        this.setData({ 'visitForm.photos': nextPhotos });
+        this.resolveVisitPhotoUrls(nextPhotos);
       } catch (err) {
         wx.showToast({ title: '照片保存失败', icon: 'none' });
       } finally {
@@ -1873,35 +2116,18 @@ Page({
   },
 
   async confirmAntipyreticSafety(med, recordTime) {
-    if (this.data.editingRecordId || !med) return true;
-    const isIbuprofen = /布洛芬|美林/.test(med);
-    const isAcetaminophen = /对乙酰|泰诺林/.test(med);
-    if (!isIbuprofen && !isAcetaminophen) return true;
-    const minHours = isIbuprofen ? 6 : 4;
-    const sameDrugRecs = (this._allRecords || [])
-      .filter((r) => {
-        if (r.type !== 'health' || !r.payload || !r.payload.medicine) return false;
-        const m = String(r.payload.medicine);
-        return isIbuprofen ? /布洛芬|美林/.test(m) : /对乙酰|泰诺林/.test(m);
-      })
-      .filter((r) => Math.abs(recordTime - Number(r.recordTime || 0)) <= 24 * 3600000);
-    const count24h = sameDrugRecs.length;
-    const latestRec = sameDrugRecs.sort((a, b) => b.recordTime - a.recordTime)[0];
-    const diffHours = latestRec ? Math.abs(recordTime - Number(latestRec.recordTime || 0)) / 3600000 : 99;
-    const warnMsgs = [];
-    if (diffHours < minHours) {
-      warnMsgs.push(
-        `距离上次同类退烧药仅 ${diffHours.toFixed(1)} 小时（${isIbuprofen ? '布洛芬建议间隔至少 6 小时' : '对乙酰氨基酚建议间隔至少 4~6 小时'}）`
-      );
-    }
-    if (count24h >= 4) {
-      warnMsgs.push(`24 小时内已记录 ${count24h} 次同类退烧药（一般不超过 4 次）`);
-    }
-    if (warnMsgs.length === 0) return true;
+    if (!med) return true;
+    const result = evaluateAntipyreticSafety({
+      medicine: med,
+      recordTime,
+      records: this._allRecords || [],
+      excludeRecordId: this.data.editingRecordId || ''
+    });
+    if (!result.hasWarning) return true;
     return new Promise((resolve) => {
       wx.showModal({
         title: '⚠️ 退烧药用药安全提醒',
-        content: `${warnMsgs.join('；')}。请核对医嘱与用药时间，确认要继续记录吗？`,
+        content: `${result.warnMsgs.join('；')}。请核对医嘱与用药时间，确认要继续记录吗？`,
         confirmText: '仍要记录',
         confirmColor: '#D64545',
         cancelText: '返回检查',

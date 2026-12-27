@@ -1,5 +1,6 @@
 const { formatDate, formatTime, formatDurationMin, calcBabyAge } = require('./date');
 const { evaluateGrowth } = require('./who');
+const { identifyAntipyretic } = require('./reminders');
 
 /**
  * 获取宝宝最新体重（优先取最近一次生长测量，兜底取出生体重）
@@ -60,9 +61,9 @@ function getLatestGrowthSnapshot(records, baby) {
 function buildAntipyreticDosageHint(medicineName, records, baby) {
   const med = String(medicineName || '').trim();
   if (!med) return null;
-  const isIbuprofen = /布洛芬|美林/.test(med);
-  const isAcetaminophen = /对乙酰|泰诺林/.test(med);
-  if (!isIbuprofen && !isAcetaminophen) return null;
+  const drug = identifyAntipyretic(med);
+  if (!drug) return null;
+  const isIbuprofen = drug.key === 'ibuprofen';
 
   const weightInfo = getLatestWeightKg(records, baby);
   const ageInfo = calcBabyAge(baby && baby.birthDate);

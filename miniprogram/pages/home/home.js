@@ -3175,7 +3175,7 @@ Page({
     wx.switchTab({ url: '/pages/plan/plan' });
   },
   goQuickPlanUrine() {
-    app.globalData.openPlanTab = 'temp';
+    app.globalData.openPlanTab = 'urine';
     app.globalData.pendingPlanModal = 'urine';
     wx.switchTab({ url: '/pages/plan/plan' });
   },

@@ -255,17 +255,28 @@
           <view wx:if="{{item.note}}" class="record-note">医嘱备注：{{item.note}}</view>
           <view wx:if="{{item.followUpDate}}" class="followup-tag">📅 复诊日期：{{item.followUpDate}}</view>
           <view wx:if="{{item.photos.length > 0}}" class="photo-thumb-row">
-            <image
+            <view
               wx:for="{{item.photos}}"
               wx:for-item="imgUrl"
               wx:key="*this"
-              src="{{imgUrl}}"
-              mode="aspectFill"
-              class="photo-thumb"
+              class="photo-thumb-wrap"
               data-urls="{{item.photos}}"
               data-current="{{imgUrl}}"
               bindtap="onPreviewVisitPhotos"
-            />
+            >
+              <image
+                wx:if="{{visitPhotoUrlMap[imgUrl] && !visitPhotoBrokenMap[imgUrl]}}"
+                src="{{visitPhotoUrlMap[imgUrl]}}"
+                mode="aspectFill"
+                class="photo-thumb"
+                data-raw="{{imgUrl}}"
+                binderror="onVisitPhotoError"
+              />
+              <view wx:else class="photo-thumb photo-thumb-fallback">
+                <text class="photo-fallback-icon">🖼️</text>
+                <text class="photo-fallback-text">{{visitPhotoBrokenMap[imgUrl] ? '点此查看' : '加载中'}}</text>
+              </view>
+            </view>
           </view>
           <view class="record-foot">
             <text class="card-subtitle">{{item.creatorRole}}记录</text>
@@ -337,7 +348,7 @@
           >{{item.label}}</view>
         </view>
       </view>
-      <view class="card-subtitle chart-legend-sub">虚线：37.3℃低烧 / 38.5℃高烧 · “药”字表示已用药</view>
+      <view class="card-subtitle chart-legend-sub">虚线：37.3℃低烧 / 38.5℃高烧 · “药”字表示已用药 · 仅展示所选范围内最近 10 次测温</view>
       <view class="chart-box">
         <image wx:if="{{tempChartImg}}" src="{{tempChartImg}}" class="chart-canvas" mode="aspectFit" />
         <canvas type="2d" id="tempChart" class="chart-canvas {{tempChartImg ? 'chart-canvas-offscreen' : ''}}"></canvas>
@@ -605,14 +616,15 @@
   </view>
 </view>
 
-<!-- 弹窗3B：0-6岁标准计划查看挑选确认（按当前页签仅展示疫苗或儿保） -->
+<!-- 弹窗3B：标准计划 / 二类自费疫苗查看挑选确认 -->
 <view wx:if="{{showModal === 'standardImport'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal">
   <view class="modal-sheet" catchtap="noop">
     <view class="modal-header">
-      <text class="modal-title">{{standardImportFilter === '体检' ? '🩺 0-6 岁标准儿保计划' : '💉 0-6 岁标准疫苗计划'}}</text>
+      <text class="modal-title">{{standardImportSource === 'optional' ? '🛡️ 自费二类疫苗导入确认' : (standardImportFilter === '体检' ? '🩺 0-6 岁标准儿保计划' : '💉 0-6 岁标准疫苗计划')}}</text>
       <text class="modal-close" bindtap="closeModal">关闭</text>
     </view>
-    <view class="card-subtitle" style="margin-bottom: 14rpx;">请先核对月龄与计划日期再导入；点击右侧状态标签可切换「{{standardImportFilter === '体检' ? '待完成 / 已完成' : '待接种 / 已接种'}}」</view>
+    <view class="card-subtitle" style="margin-bottom: 10rpx;">请先核对月龄与计划日期再导入；点击右侧状态标签可切换「{{standardImportFilter === '体检' ? '待完成 / 已完成' : '待接种 / 已接种'}}」</view>
+    <view wx:if="{{standardHasPastAge}}" class="std-past-tip">已过参考月龄的项目默认未勾选且保持待办，请对照接种证/体检本核对后再勾选或切换为已完成，避免漏打被静默归档。</view>
     <view class="std-import-toolbar">
       <text class="card-subtitle">共 {{standardImportList.length}} 项</text>
       <view class="std-import-batch">
@@ -632,6 +644,7 @@
         <view class="optional-body">
           <view class="std-item-head">
             <text class="optional-name">{{item.monthLabel}} · {{item.title}}</text>
+            <text wx:if="{{item.isPastAge && !item.alreadyExists}}" class="past-age-tag">已过参考月龄</text>
           </view>
           <view class="optional-desc">计划日期：{{item.dueDate}} · {{item.note}}</view>
         </view>
@@ -733,7 +746,27 @@
       <view class="photo-uploader">
         <view wx:for="{{visitForm.photos}}" wx:key="*this" class="photo-slot-wrap">
           <view class="photo-slot">
-            <image src="{{item}}" mode="aspectFill" class="photo-slot-img" data-urls="{{visitForm.photos}}" data-current="{{item}}" bindtap="onPreviewVisitPhotos" />
+            <image
+              wx:if="{{visitPhotoUrlMap[item] && !visitPhotoBrokenMap[item]}}"
+              src="{{visitPhotoUrlMap[item]}}"
+              mode="aspectFill"
+              class="photo-slot-img"
+              data-raw="{{item}}"
+              data-urls="{{visitForm.photos}}"
+              data-current="{{item}}"
+              binderror="onVisitPhotoError"
+              bindtap="onPreviewVisitPhotos"
+            />
+            <view
+              wx:else
+              class="photo-slot-img photo-thumb-fallback"
+              data-urls="{{visitForm.photos}}"
+              data-current="{{item}}"
+              bindtap="onPreviewVisitPhotos"
+            >
+              <text class="photo-fallback-icon">🖼️</text>
+              <text class="photo-fallback-text">{{visitPhotoBrokenMap[item] ? '点此查看' : '加载中'}}</text>
+            </view>
             <view class="photo-remove" data-idx="{{index}}" catchtap="onRemoveVisitPhoto">×</view>
           </view>
           <view class="photo-ocr-btn" data-idx="{{index}}" bindtap="onOcrSinglePhoto">🔍 提炼诊断/用药</view>

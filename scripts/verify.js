@@ -126,10 +126,96 @@ function checkCoreUtils() {
   const eggCake = autoSplitDishToMajorGroups('鸡蛋饼');
   assert(eggCake.groupsText.egg && eggCake.groupsText.staple, '鸡蛋饼应同时拆出蛋类和主食');
 
-  // 退烧药 6h / 4h 安全间隔
-  const { getAntipyreticMinHours } = require('../miniprogram/utils/reminders');
+  // 退烧药 6h / 4h 安全间隔、常见别名识别与编辑态/交替混用安全校验
+  const {
+    identifyAntipyretic,
+    getAntipyreticMinHours,
+    evaluateAntipyreticSafety
+  } = require('../miniprogram/utils/reminders');
+  const { buildAntipyreticDosageHint } = require('../miniprogram/utils/aiPrompt');
   assert.strictEqual(getAntipyreticMinHours('布洛芬(美林)'), 6);
   assert.strictEqual(getAntipyreticMinHours('对乙酰氨基酚(泰诺林)'), 4);
+  assert.strictEqual(getAntipyreticMinHours('扑热息痛'), 4);
+  assert.strictEqual(getAntipyreticMinHours('百服宁'), 4);
+  assert.strictEqual(getAntipyreticMinHours('小儿退热栓'), 4);
+  assert.strictEqual(getAntipyreticMinHours('乙酰氨基酚滴剂'), 4);
+  assert.strictEqual(identifyAntipyretic('布洛芬栓').key, 'ibuprofen');
+  assert(buildAntipyreticDosageHint('扑热息痛', [], { birthDate: '2024-05-01', birthWeightKg: 10 }), '别名退烧药也应支持体重剂量换算');
+
+  const medNow = new Date(2026, 4, 10, 14, 0, 0).getTime();
+  const medRecs = [
+    { _id: 'rec_med_1', type: 'health', recordTime: medNow - 2 * 3600000, payload: { medicine: '扑热息痛' } },
+    { _id: 'rec_med_2', type: 'health', recordTime: medNow - 5 * 3600000, payload: { medicine: '美林' } }
+  ];
+  // 编辑 rec_med_1 时应排除自身，但仍会发现 24h 内存在另一成分退烧药（交替混用提醒）
+  const editAltCheck = evaluateAntipyreticSafety({
+    medicine: '百服宁',
+    recordTime: medNow - 2 * 3600000,
+    records: medRecs,
+    excludeRecordId: 'rec_med_1'
+  });
+  assert.strictEqual(editAltCheck.hasAlternateIn24h, true, '24h 内存在另一成分退烧药应触发交替提醒');
+  // 编辑某条记录把时间挪近到距同成分不足 4h 应触发拦截
+  const editTooSoonCheck = evaluateAntipyreticSafety({
+    medicine: '小儿退热栓',
+    recordTime: medNow - 1 * 3600000,
+    records: medRecs,
+    excludeRecordId: 'rec_med_other'
+  });
+  assert.strictEqual(editTooSoonCheck.hasWarning, true, '编辑态距离另一条同类退烧药不足 4h 应触发拦截');
+  assert(editTooSoonCheck.minDiffHours < 4);
+
+  // 健康页 P0 回归：标准计划不默认捏造 doneDate、二类/流感不参与生日重算、流感标题跨处一致、首页尿量入口跳对页签
+  const {
+    OPTIONAL_VACCINE_GROUPS,
+    getOptionalDoseTitle,
+    generatePlansForBaby: genPlansCheck,
+    generateOptionalVaccinePlans,
+    computeStandardPlanRecalcUpdates: recalcCheck
+  } = require('../miniprogram/utils/schedule');
+  const olderBabyPlans = genPlansCheck('2023-01-01', new Date(2026, 4, 10).getTime());
+  assert(
+    olderBabyPlans.every((p) => p.status === 'pending' && p.doneDate === ''),
+    '0-6岁标准计划默认均应保持 pending 且不捏造 doneDate'
+  );
+  assert(olderBabyPlans.some((p) => p.isPastAge === true), '已过参考月龄项应标记 isPastAge');
+  const fluNow = new Date(2026, 8, 10).getTime();
+  const fluPlans = generateOptionalVaccinePlans('2024-05-01', ['flu'], fluNow);
+  const fluGroup = OPTIONAL_VACCINE_GROUPS.find((g) => g.key === 'flu');
+  assert.strictEqual(
+    fluPlans[0].title,
+    getOptionalDoseTitle('flu', fluGroup.doses[0], fluNow),
+    '流感疫苗生成标题与已导入比对标题应一致'
+  );
+  assert.strictEqual(fluPlans[0].creatorRole, '二类推荐');
+  const fluRecalc = recalcCheck(
+    [
+      ...fluPlans,
+      {
+        _id: 'legacy_flu',
+        category: '疫苗',
+        title: '流感疫苗（2026季第1剂·自费）',
+        targetMonth: 0,
+        dueDate: '2026-09-17',
+        status: 'pending',
+        creatorRole: '系统标准'
+      }
+    ],
+    '2024-06-01'
+  );
+  assert.strictEqual(fluRecalc.length, 0, '二类推荐与流感疫苗不应因修改宝宝生日被错改日期');
+
+  const homeJsSrc = fs.readFileSync(path.join(ROOT, 'miniprogram/pages/home/home.js'), 'utf8');
+  assert(
+    /goQuickPlanUrine\s*\(\)\s*\{[\s\S]{0,120}openPlanTab\s*=\s*'urine'/.test(homeJsSrc),
+    '首页 goQuickPlanUrine 应跳转到 urine 页签'
+  );
+  const planJsSrc = fs.readFileSync(path.join(ROOT, 'miniprogram/pages/plan/plan.js'), 'utf8');
+  const planWxmlSrc = fs.readFileSync(path.join(ROOT, 'miniprogram/pages/plan/plan.wxml'), 'utf8');
+  assert(planJsSrc.includes("tempChartImg: ''"), 'plan.js 应在初始 data 中声明 tempChartImg');
+  assert(planJsSrc.includes('resolveVisitPhotoUrls'), 'plan.js 应批量解析就诊云端照片临时链接');
+  assert(planWxmlSrc.includes('binderror="onVisitPhotoError"'), 'plan.wxml 就诊图片应包含 binderror 占位回退');
+  assert(planWxmlSrc.includes('仅展示所选范围内最近 10 次测温'), 'plan.wxml 体温图例应注明最近 10 次测温');
 
   // 新生儿穿衣 & WHO 5~6岁超界标记
   const { generateDressingAdvice } = require('../miniprogram/utils/dressing');
