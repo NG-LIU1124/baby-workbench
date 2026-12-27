@@ -1331,3 +1331,215 @@
   color: #C93B3B;
   line-height: 1.45;
 }
+
+/* P2 增强样式：选择器箭头、历史检索、就诊筛选、药名管理、导入日期微调、空曲线紧凑条 */
+.picker-arrow {
+  color: #9A9086;
+  font-size: 34rpx;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.quick-date-links {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.detail-head-row {
+  align-items: center;
+  gap: 12rpx;
+}
+
+.detail-head-right {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  flex-shrink: 0;
+}
+
+.history-link {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #E06E38;
+  background: #FFF3E8;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  flex-shrink: 0;
+}
+
+.visit-filter-box {
+  margin-top: 14rpx;
+  padding: 14rpx 16rpx;
+  background: #FAF7F2;
+  border-radius: 16rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.visit-filter-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12rpx;
+}
+
+.visit-filter-lbl {
+  font-size: 23rpx;
+  font-weight: 600;
+  color: #7A7267;
+  padding-top: 8rpx;
+  flex-shrink: 0;
+}
+
+.visit-filter-chip {
+  font-size: 23rpx;
+  color: #5C5248;
+  background: #FFFFFF;
+  border: 2rpx solid #E8DFD3;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+}
+
+.visit-filter-chip-active {
+  background: #FFF0E4;
+  border-color: #F28C5A;
+  color: #D46A2E;
+  font-weight: 600;
+}
+
+.visit-filter-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 4rpx;
+}
+
+.med-preset-actions {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  flex-shrink: 0;
+}
+
+.med-manage-btn {
+  font-size: 23rpx;
+  font-weight: 600;
+  color: #7A7267;
+  background: #EFE9DF;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+}
+
+.chip-med-editing {
+  border-style: dashed !important;
+  border-color: #E7A6A6 !important;
+  background: #FFF6F6 !important;
+  color: #B93A3A !important;
+}
+
+.import-badge-pill {
+  font-size: 20rpx;
+  padding: 2rpx 12rpx;
+}
+
+.std-status-pill {
+  font-size: 21rpx;
+  padding: 4rpx 12rpx;
+}
+
+.std-date-row {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-wrap: wrap;
+  margin-top: 6rpx;
+}
+
+.std-date-picker-tag {
+  display: inline-flex;
+  align-items: center;
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #3E78B2;
+  background: #EDF6FD;
+  border: 2rpx solid #C8E0F7;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+}
+
+.temp-chart-empty {
+  margin-top: 8rpx;
+  padding: 24rpx 20rpx;
+  background: #FAF7F2;
+  border: 2rpx dashed #E6DDD0;
+  border-radius: 16rpx;
+  text-align: center;
+  font-size: 25rpx;
+  color: #7A7267;
+  line-height: 1.5;
+}
+
+/* 长辈超大字模式补充全量适配 */
+.elder-mode .later-collapse-text,
+.elder-mode .later-collapse-arrow,
+.elder-mode .restore-btn,
+.elder-mode .restore-link,
+.elder-mode .done-status-pill,
+.elder-mode .followup-tag,
+.elder-mode .load-more-btn,
+.elder-mode .optional-desc,
+.elder-mode .step-btn,
+.elder-mode .auto-ocr-label,
+.elder-mode .photo-ocr-btn,
+.elder-mode .ocr-local-tip,
+.elder-mode .ocr-status-bar,
+.elder-mode .hospital-option,
+.elder-mode .hospital-drop-btn,
+.elder-mode .nursing-temp,
+.elder-mode .nursing-med,
+.elder-mode .medicine-status-text,
+.elder-mode .clear-link,
+.elder-mode .record-note,
+.elder-mode .record-time,
+.elder-mode .form-textarea,
+.elder-mode .complete-plan-name,
+.elder-mode .empty-state-compact,
+.elder-mode .urine-stale-hint,
+.elder-mode .std-past-tip,
+.elder-mode .past-age-tag,
+.elder-mode .offline-banner-text,
+.elder-mode .dosage-ref-stale,
+.elder-mode .history-link,
+.elder-mode .visit-filter-lbl,
+.elder-mode .visit-filter-chip,
+.elder-mode .med-manage-btn,
+.elder-mode .std-date-picker-tag,
+.elder-mode .temp-chart-empty,
+.elder-mode .import-badge-pill,
+.elder-mode .std-status-pill {
+  font-size: 31rpx;
+}
+
+.elder-mode .checkup-growth-lbl,
+.elder-mode .photo-add-text,
+.elder-mode .photo-fallback-text {
+  font-size: 28rpx;
+}
+
+.elder-mode .checkup-growth-input {
+  height: 88rpx;
+  font-size: 33rpx;
+}
+
+.elder-mode .picker-arrow {
+  font-size: 40rpx;
+}
+
+.elder-mode .empty-family-emoji {
+  font-size: 92rpx;
+}
+
+.elder-mode .empty-family-title {
+  font-size: 42rpx;
+}

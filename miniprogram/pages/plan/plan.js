@@ -214,8 +214,12 @@ Page({
     ocrLoading: false,
     visitPhotoUrlMap: {},
     visitPhotoBrokenMap: {},
+    visitDeptOptions: [],
+    visitFilterDept: '',
+    visitFilterHospital: '',
     visitGroups: [],
     visitTotal: 0,
+    visitFilteredTotal: 0,
     visitHasMore: false,
     visitRemaining: 0,
     visitLimit: PAGE_SIZE,
@@ -224,6 +228,7 @@ Page({
     tempRange: '3d',
     tempRangeLabel: '近3天',
     tempChartImg: '',
+    hasTempChartPoints: false,
     tempGroups: [],
     tempTotal: 0,
     tempHasMore: false,
@@ -277,6 +282,8 @@ Page({
     symptomTags: config.SYMPTOM_TAGS,
     tempMethods: config.TEMP_METHODS || ['耳温', '额温', '腋温'],
     medicinePresetItems: [],
+    medEditMode: false,
+    hasRemovedDefaultMeds: false,
     medicineRemindIntervals: config.MEDICINE_REMIND_INTERVALS,
     visitDepartments: config.VISIT_DEPARTMENTS,
     urineVolumes: config.URINE_VOLUMES,
@@ -286,6 +293,7 @@ Page({
     selectedOptionalKeys: ['pcv13', 'ev71', 'varicella'],
     selectedOptionalMap: { pcv13: true, ev71: true, varicella: true },
     optionalExistingTitleMap: {},
+    optionalProgressMap: {},
     standardImportSource: 'standard', // 'standard' | 'optional'
     standardHasPastAge: false,
     standardImportList: [],
@@ -421,7 +429,7 @@ Page({
       hasFamily: true,
       isOfflineSnapshot: opts.isSWRPreview ? false : Boolean(opts.isOfflineSnapshot),
       baby,
-      medicinePresetItems: storage.getMedicinePresetItems(this._allRecords)
+      ...this.buildMedicinePresetState(this._allRecords)
     });
     this.processPlans();
     this.processVisitRecords();
@@ -660,6 +668,44 @@ Page({
     });
   },
 
+  openPlanHistory(e) {
+    const category = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.category) || 'all';
+    wx.navigateTo({ url: `/pages/history/history?category=${encodeURIComponent(category)}` });
+  },
+
+  buildMedicinePresetState(seedRecords) {
+    const items = storage.getMedicinePresetItems(seedRecords);
+    const nameSet = new Set(items.map((it) => it && it.name));
+    const defaults = (config.MEDICINE_PRESETS || []).filter((n) => n && n !== '其他');
+    const hasRemovedDefaultMeds = defaults.some((n) => !nameSet.has(n));
+    return {
+      medicinePresetItems: items,
+      hasRemovedDefaultMeds
+    };
+  },
+
+  onSelectVisitDeptFilter(e) {
+    const dept = e.currentTarget.dataset.val || '';
+    const next = this.data.visitFilterDept === dept ? '' : dept;
+    this.setData({ visitFilterDept: next, visitLimit: PAGE_SIZE }, () => {
+      this.processVisitRecords();
+    });
+  },
+
+  onSelectVisitHospitalFilter(e) {
+    const hospital = e.currentTarget.dataset.val || '';
+    const next = this.data.visitFilterHospital === hospital ? '' : hospital;
+    this.setData({ visitFilterHospital: next, visitLimit: PAGE_SIZE }, () => {
+      this.processVisitRecords();
+    });
+  },
+
+  clearVisitFilters() {
+    this.setData({ visitFilterDept: '', visitFilterHospital: '', visitLimit: PAGE_SIZE }, () => {
+      this.processVisitRecords();
+    });
+  },
+
   processVisitRecords() {
     const now = Date.now();
     const raw = (this._allRecords || [])
@@ -686,15 +732,30 @@ Page({
 
     const seenHospitals = new Set();
     const hospitalHistory = [];
-    raw.forEach((r) => {
-      const h = r && r.payload && String(r.payload.hospital || '').trim();
+    const seenDepts = new Set();
+    const visitDeptOptions = [];
+    mapped.forEach((it) => {
+      const h = String(it.hospital || '').trim();
       if (h && !seenHospitals.has(h)) {
         seenHospitals.add(h);
         hospitalHistory.push(h);
       }
+      const d = String(it.department || '').trim();
+      if (d && !seenDepts.has(d)) {
+        seenDepts.add(d);
+        visitDeptOptions.push(d);
+      }
     });
 
-    const grouped = groupRecordsByDate(mapped, this.data.visitLimit, now);
+    const visitFilterDept = seenDepts.has(this.data.visitFilterDept) ? this.data.visitFilterDept : '';
+    const visitFilterHospital = seenHospitals.has(this.data.visitFilterHospital) ? this.data.visitFilterHospital : '';
+    const filtered = mapped.filter((it) => {
+      if (visitFilterDept && it.department !== visitFilterDept) return false;
+      if (visitFilterHospital && it.hospital !== visitFilterHospital) return false;
+      return true;
+    });
+
+    const grouped = groupRecordsByDate(filtered, this.data.visitLimit, now);
     const visiblePhotos = [];
     grouped.groups.forEach((g) => {
       (g.items || []).forEach((it) => {
@@ -705,8 +766,12 @@ Page({
     });
     this.setData({
       hospitalHistory,
+      visitDeptOptions,
+      visitFilterDept,
+      visitFilterHospital,
       visitGroups: grouped.groups,
-      visitTotal: grouped.total,
+      visitTotal: mapped.length,
+      visitFilteredTotal: grouped.total,
       visitHasMore: grouped.hasMore,
       visitRemaining: grouped.remaining
     });
@@ -936,10 +1001,13 @@ Page({
 
     const tempGrouped = groupRecordsByDate(mappedTemp, this.data.tempLimit, now);
     const medGrouped = groupRecordsByDate(mappedMed, this.data.medicineLimit, now);
+    const hasTempChartPoints = rangedHealth.some((r) => r.payload && Number(r.payload.temperature) > 0);
 
     this.setData({
       tempRange: activeRangeKey,
       tempRangeLabel: rangeObj.label,
+      hasTempChartPoints,
+      ...(hasTempChartPoints ? {} : { tempChartImg: '' }),
       nursingCard,
       medicineCard: {
         medText: medAnalysis.medText,
@@ -1028,7 +1096,7 @@ Page({
           volume: '正常',
           color: '正常浅黄',
           state: '无异常',
-          note: '正常湿尿布快捷打卡'
+          note: '快捷打卡'
         }
       });
       wx.hideLoading();
@@ -1045,6 +1113,12 @@ Page({
 
   renderTempCanvas() {
     if (this.data.activeTab !== 'temp' || this.data.showModal) return;
+    if (!this.data.hasTempChartPoints) {
+      if (this.data.tempChartImg) {
+        this.setData({ tempChartImg: '' });
+      }
+      return;
+    }
     const seq = (this._tempChartSeq = (this._tempChartSeq || 0) + 1);
     const drawNow = () => {
       if (seq !== this._tempChartSeq || this.data.activeTab !== 'temp' || this.data.showModal) return;
@@ -1249,6 +1323,21 @@ Page({
     });
   },
 
+  onChangeStandardImportDate(e) {
+    const idx = Number(e.currentTarget.dataset.idx);
+    const nextDate = e.detail.value;
+    if (!nextDate) return;
+    const list = (this.data.standardImportList || []).slice();
+    const target = list[idx];
+    if (!target || target.alreadyExists) return;
+    list[idx] = {
+      ...target,
+      dueDate: nextDate,
+      doneDate: target.status === 'done' ? nextDate : target.doneDate
+    };
+    this.setData({ standardImportList: list });
+  },
+
   selectAllStandardImport() {
     const filter = this.data.standardImportFilter || 'all';
     const list = (this.data.standardImportList || []).map((it) => {
@@ -1317,10 +1406,20 @@ Page({
     const now = Date.now();
     const existingSet = new Set((this._rawPlans || []).map((p) => String(p.title || '').trim()));
     const groupDoneMap = {};
+    const progressMap = {};
     OPTIONAL_VACCINE_GROUPS.forEach((g) => {
       const doses = g.doses || [];
-      groupDoneMap[g.key] =
-        doses.length > 0 && doses.every((d) => existingSet.has(getOptionalDoseTitle(g.key, d, now)));
+      const total = doses.length;
+      const imported = doses.filter((d) => existingSet.has(getOptionalDoseTitle(g.key, d, now))).length;
+      const allDone = total > 0 && imported === total;
+      groupDoneMap[g.key] = allDone;
+      progressMap[g.key] = {
+        imported,
+        total,
+        allDone,
+        partial: imported > 0 && imported < total,
+        label: allDone ? '已导入' : imported > 0 ? `已导入 ${imported}/${total} 剂` : ''
+      };
     });
     const curKeys = this.data.selectedOptionalKeys || [];
     const map = {};
@@ -1332,7 +1431,8 @@ Page({
       showModal: 'optionalVaccine',
       selectedOptionalKeys: cleanKeys,
       selectedOptionalMap: map,
-      optionalExistingTitleMap: groupDoneMap
+      optionalExistingTitleMap: groupDoneMap,
+      optionalProgressMap: progressMap
     });
   },
 
@@ -1750,11 +1850,14 @@ Page({
       this._hospitalBlurTimer = null;
     }
     this._formSnapshot = '';
-    this.setData({ showModal: '', editingPlanId: '', editingRecordId: '', showHospitalDropdown: false }, () => {
-      if (this.data.activeTab === 'temp') {
-        this.renderTempCanvas();
+    this.setData(
+      { showModal: '', editingPlanId: '', editingRecordId: '', showHospitalDropdown: false, medEditMode: false },
+      () => {
+        if (this.data.activeTab === 'temp') {
+          this.renderTempCanvas();
+        }
       }
-    });
+    );
   },
 
   openModal(e) {
@@ -2527,6 +2630,10 @@ Page({
     this.setData({ 'tempForm.withMedicine': Boolean(e.detail.value) });
   },
   onTempSelectMedicine(e) {
+    if (this.data.medEditMode) {
+      this.onDeleteCustomMedicine(e);
+      return;
+    }
     const preset = e.currentTarget.dataset.val;
     const nextPreset = this.data.tempForm.preset === preset ? '' : preset;
     const drug = identifyAntipyretic(nextPreset);
@@ -2576,6 +2683,10 @@ Page({
   onTempSyncSwitch(e) {
     this.setData({ 'tempForm.syncPhoneNotice': Boolean(e.detail.value) });
   },
+  toggleMedEditMode() {
+    this.setData({ medEditMode: !this.data.medEditMode });
+  },
+
   onDeleteCustomMedicine(e) {
     const name = e.currentTarget.dataset.val;
     if (!name) return;
@@ -2586,7 +2697,11 @@ Page({
       success: (res) => {
         if (res.confirm) {
           storage.removeCustomMedicinePreset(name);
-          const updates = { medicinePresetItems: storage.getMedicinePresetItems() };
+          const presetState = this.buildMedicinePresetState();
+          const updates = {
+            ...presetState,
+            ...(presetState.medicinePresetItems.length === 0 ? { medEditMode: false } : {})
+          };
           if (this.data.tempForm.medicine === name) {
             updates['tempForm.medicine'] = '';
             updates['tempForm.preset'] = '';
@@ -2605,7 +2720,10 @@ Page({
   },
   onResetMedicinePresets() {
     storage.resetMedicinePresets();
-    this.setData({ medicinePresetItems: storage.getMedicinePresetItems() });
+    this.setData({
+      ...this.buildMedicinePresetState(),
+      medEditMode: false
+    });
     wx.showToast({ title: '已恢复默认药名', icon: 'success' });
   },
 
@@ -2747,6 +2865,10 @@ Page({
 
   // ---- 用药（含可选关联体温）表单 ----
   onSelectMedicine(e) {
+    if (this.data.medEditMode) {
+      this.onDeleteCustomMedicine(e);
+      return;
+    }
     const preset = e.currentTarget.dataset.val;
     const nextPreset = this.data.medicineForm.preset === preset ? '' : preset;
     const drug = identifyAntipyretic(nextPreset);

@@ -233,6 +233,19 @@ function checkCoreUtils() {
   const storageJsSrc = fs.readFileSync(path.join(ROOT, 'miniprogram/services/storage.js'), 'utf8');
   assert(!storageJsSrc.includes('开通微信云开发后可自动提取照片文字'), 'storage.js OCR 提示不应暴露开发术语');
 
+  // 健康页 P2 核心回归：长辈模式无内联字号与全量适配、药名管理模式与恢复默认、历史检索与就诊筛选、
+  // 选择器箭头与快捷日期、二类疫苗部分进度与预览改期、空曲线紧凑条与用药页病情摘要、快捷尿量通用备注
+  assert(!/font-size\s*:/.test(planWxmlSrc), 'plan.wxml 不应残留内联 font-size 覆盖长辈模式');
+  assert(planWxssSrc.includes('.elder-mode .later-collapse-text') && planWxssSrc.includes('.elder-mode .nursing-temp'), 'plan.wxss 长辈模式应覆盖 later-collapse-text 与 nursing-temp');
+  assert(planJsSrc.includes('toggleMedEditMode') && planJsSrc.includes('hasRemovedDefaultMeds'), 'plan.js 应支持药名管理模式与随时恢复默认药');
+  assert(planWxmlSrc.includes('data-category="visit"') && planWxmlSrc.includes('data-category="health"') && planWxmlSrc.includes('data-category="urine"'), 'plan.wxml 四个记录页签应提供历史检索入口');
+  assert(planJsSrc.includes('onSelectVisitDeptFilter') && planJsSrc.includes('onSelectVisitHospitalFilter'), 'plan.js 应支持就诊科室与医院筛选');
+  assert(planWxmlSrc.includes('data-form="visitForm"') && planWxmlSrc.includes('data-form="urineForm"'), 'plan.wxml 就诊与尿量弹窗应提供今天/昨天快捷日期');
+  assert(planWxmlSrc.includes('picker-arrow'), 'plan.wxml 选择器应显示右侧箭头提示');
+  assert(planJsSrc.includes('optionalProgressMap') && planJsSrc.includes('onChangeStandardImportDate'), 'plan.js 应支持二类疫苗部分已导入进度与预览改期');
+  assert(planWxmlSrc.includes('temp-chart-empty') && planJsSrc.includes('hasTempChartPoints'), 'plan.wxml 无测温点时应展示紧凑空态条替代空白画布');
+  assert(!planJsSrc.includes('正常湿尿布快捷打卡'), '快捷尿量打卡不应写死湿尿布文案');
+
   const { buildMedicalSummary } = require('../miniprogram/utils/date');
   const sumNow = new Date(2026, 4, 10, 15, 0, 0).getTime();
   const manyHealth = Array.from({ length: 25 }, (_, idx) => ({
@@ -343,7 +356,7 @@ function checkCoreUtils() {
   assert(sched.allSongs.length > 0 && sched.allSongs.every((s) => s.stageKey === 'stage3'));
 
   // 启蒙页 P0 核心回归：口语 ID 与知识页统一、自然日复盘窗口不超 7/7 天、首日不误报满 7 天复盘
-  const { normalizeMastery, buildPeriodReview } = require('../miniprogram/utils/learningPlan');
+  const { normalizeMastery, buildReviewOverview, buildPeriodReview } = require('../miniprogram/utils/learningPlan');
   const revNow = new Date(2026, 4, 10, 20, 0, 0).getTime();
   const revTodayStart = new Date(2026, 4, 10).getTime();
   const revRecords = Array.from({ length: 8 }, (_, idx) => ({
@@ -427,6 +440,36 @@ function checkCoreUtils() {
   assert(/submitSpokenWord[\s\S]{0,1200}durationMin:\s*0/.test(learnJsSrc), '记新词应写入 durationMin: 0 避免污染磨耳朵时长');
   assert(learnJsSrc.includes('isEnglishInputRecord'), '英语累计次数与连续打卡应排除 0 分钟纯词本记录');
   assert(learnJsSrc.includes('请勿改为默认占位书名') && learnJsSrc.includes('runInBatches'), '绘本改名应拦截默认占位书名并分批并发更新');
+
+  // 启蒙页 P2 核心回归：轻量概览与按需复盘、未保存表单保护与 pendingEdit 消费、输入上限/箭头/30天加宽、趋势头部统一、single=1 透传与绘本一步打卡
+  const rev7Overview = buildReviewOverview({
+    days: 7,
+    totalMonths: 18,
+    records: revRecords,
+    mastery: phraseMastery,
+    nowTs: revNow
+  });
+  assert.strictEqual(rev7Overview.totalMasteredCount, rev7.totalMasteredCount, '轻量概览总掌握数应与完整复盘一致');
+  assert.strictEqual(rev7Overview.stageAchievedCount, rev7.masteredEarly.length, '轻量概览本月早教掌握数应与完整复盘一致');
+  assert.strictEqual(rev7Overview.reviewDue, rev7.reviewDue, '轻量概览复盘到期状态应与完整复盘一致');
+  const revNoShare = buildPeriodReview({
+    days: 7,
+    totalMonths: 18,
+    records: revRecords,
+    mastery: phraseMastery,
+    spokenWordEntries: [],
+    bookAtlas: [],
+    nowTs: revNow,
+    includeShareText: false
+  });
+  assert.strictEqual(revNoShare.shareText, '', 'includeShareText=false 时不应生成冗余长文报告');
+  assert(learnJsSrc.includes('hasUnsavedModalChanges') && learnJsSrc.includes('该记录已不存在'), 'learn.js 应具备未保存弹窗保护与 pendingEdit 未命中清理提示');
+  assert(learnJsSrc.includes('buildReviewOverview') && !learnJsSrc.includes('todayEarlyPlan') && !learnJsSrc.includes('todaySssSongs'), 'learn.js 应移除未渲染排课字段并改用轻量概览');
+  assert(learnJsSrc.includes('tab=${tab}&single=1') && learnJsSrc.includes('tab=english&single=1'), 'learn.js 跳知识页应透传 single=1');
+  assert((learnWxmlSrc.match(/trend7-head-split/g) || []).length >= 3, '早教、绘本、英语三大趋势图头部应统一拆分副提示行');
+  assert(learnWxmlSrc.includes('reading-quick-bar') && learnWxmlSrc.includes('picker-arrow'), 'learn.wxml 应包含绘本快捷打卡条与选择器箭头');
+  assert((learnWxssSrc.match(/(?:^|\n)\.summary-bar\s*\{/g) || []).length === 1, 'learn.wxss 不应存在重复的 .summary-bar 定义');
+  assert(/\.trend30-col\s*\{[\s\S]{0,160}width:\s*52rpx/.test(learnWxssSrc), '30天趋势图列宽应加宽以提升点击热区');
   const knowledgeJsSrc = fs.readFileSync(path.join(ROOT, 'miniprogram/pages/knowledge/knowledge.js'), 'utf8');
   assert(knowledgeJsSrc.includes('normalizeMastery(rawMastery, achievedIds)'), 'knowledge.js 应正确解构并通过 normalizeMastery 加载掌握状态');
 
