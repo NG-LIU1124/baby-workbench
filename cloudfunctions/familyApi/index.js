@@ -155,6 +155,24 @@ async function getFamilyContext(openId) {
   };
 }
 
+async function isFamilyCreator(familyId, openId) {
+  const famRes = await db.collection('mm_families').doc(familyId).get().catch(() => null);
+  const family = famRes && famRes.data ? famRes.data : null;
+  if (!family) return { family: null, isCreator: false };
+  if (family.createdBy) {
+    return { family, isCreator: family.createdBy === openId };
+  }
+  const earliestRes = await db
+    .collection('mm_members')
+    .where({ familyId })
+    .orderBy('joinedAt', 'asc')
+    .limit(1)
+    .get()
+    .catch(() => null);
+  const first = earliestRes && earliestRes.data && earliestRes.data[0];
+  return { family, isCreator: Boolean(first && first.openId === openId) };
+}
+
 async function getFamilyContextSafe(openId) {
   try {
     return await getFamilyContext(openId);
@@ -399,7 +417,7 @@ exports.main = async (event) => {
         const baby = {
           name: pick('name', '小宝宝') || '小宝宝',
           gender: pick('gender', 'boy') === 'girl' ? 'girl' : 'boy',
-          birthDate: pick('birthDate', '2025-05-01') || '2025-05-01',
+          birthDate: String(pick('birthDate', '') || '').trim(),
           allergies: pick('allergies', ''),
           avatar: pick('avatar', ''),
           bloodType: pick('bloodType', ''),
@@ -419,9 +437,13 @@ exports.main = async (event) => {
 
       case 'updateMemberRole': {
         const member = await requireMembership(OPENID);
-        const role = event.role || member.role;
+        const role = String(event.role || member.role || '妈妈').trim() || '妈妈';
+        const patch = { role };
+        if (Object.prototype.hasOwnProperty.call(event, 'nickname')) {
+          patch.nickname = String(event.nickname || '').trim().slice(0, 16);
+        }
         await db.collection('mm_members').doc(member._id).update({
-          data: { role }
+          data: patch
         });
         const ctx = await getFamilyContext(OPENID);
         return { ok: true, data: ctx };
@@ -429,6 +451,10 @@ exports.main = async (event) => {
 
       case 'removeMember': {
         const member = await requireMembership(OPENID);
+        const { isCreator } = await isFamilyCreator(member.familyId, OPENID);
+        if (!isCreator) {
+          return { ok: false, error: '仅家庭创建者可移出成员' };
+        }
         const targetId = String(event.memberId || '').trim();
         if (!targetId) return { ok: false, error: '缺少成员ID' };
         if (targetId === member._id) {
@@ -445,12 +471,40 @@ exports.main = async (event) => {
 
       case 'leaveFamily': {
         const member = await requireMembership(OPENID);
+        const { family, isCreator } = await isFamilyCreator(member.familyId, OPENID);
         await db.collection('mm_members').doc(member._id).remove();
+        // 若创建者退出且家庭仍有其他成员，将创建者身份移交给最早加入的剩余成员
+        if (family && isCreator) {
+          const remainRes = await db
+            .collection('mm_members')
+            .where({ familyId: member.familyId })
+            .orderBy('joinedAt', 'asc')
+            .limit(1)
+            .get()
+            .catch(() => null);
+          const nextOwner = remainRes && remainRes.data && remainRes.data[0];
+          if (nextOwner && nextOwner.openId) {
+            await db
+              .collection('mm_families')
+              .doc(member.familyId)
+              .update({
+                data: {
+                  createdBy: nextOwner.openId,
+                  updatedAt: Date.now()
+                }
+              })
+              .catch(() => {});
+          }
+        }
         return { ok: true, data: { member: null, family: null, members: [] } };
       }
 
       case 'regenerateInviteCode': {
         const member = await requireMembership(OPENID);
+        const { isCreator } = await isFamilyCreator(member.familyId, OPENID);
+        if (!isCreator) {
+          return { ok: false, error: '仅家庭创建者可重置邀请码' };
+        }
         const newCode = await generateInviteCode();
         await db.collection('mm_families').doc(member.familyId).update({
           data: {

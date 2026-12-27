@@ -97,6 +97,7 @@ App({
     openPlanTab: null,
     pendingPlanModal: null,
     pendingEditRecordId: null,
-    pendingInviteCode: ''
+    pendingInviteCode: '',
+    autoOpenJoinModal: false
   }
 });

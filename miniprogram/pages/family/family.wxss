@@ -928,3 +928,241 @@
   font-size: 23rpx;
   color: #C25353;
 }
+
+/* 离线只读状态条 */
+.offline-banner {
+  background: #FFF4E5;
+  border: 2rpx solid #F3D19E;
+  border-radius: 18rpx;
+  padding: 14rpx 22rpx;
+  margin-bottom: 20rpx;
+}
+
+.offline-banner-text {
+  font-size: 24rpx;
+  color: #A65E24;
+  line-height: 1.45;
+}
+
+/* 首屏轻量骨架屏 */
+.skeleton-card {
+  padding: 32rpx 28rpx;
+}
+
+.skeleton-hero {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  margin-bottom: 24rpx;
+}
+
+.skeleton-avatar {
+  width: 112rpx;
+  height: 112rpx;
+  border-radius: 50%;
+  background: #F1EBE2;
+  flex-shrink: 0;
+}
+
+.skeleton-lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+
+.skeleton-line {
+  height: 28rpx;
+  border-radius: 14rpx;
+  background: #F1EBE2;
+}
+
+.skeleton-line-lg {
+  width: 52%;
+  height: 36rpx;
+}
+
+.skeleton-line-md {
+  width: 78%;
+}
+
+.skeleton-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16rpx;
+  margin-bottom: 20rpx;
+}
+
+.skeleton-box {
+  height: 108rpx;
+  border-radius: 18rpx;
+  background: #F6F1EA;
+}
+
+.skeleton-bar {
+  height: 92rpx;
+  border-radius: 22rpx;
+  background: #F1EBE2;
+}
+
+/* 本地模式邀请区弱化提示 */
+.invite-box-local {
+  background: #FAF7F2;
+  border-color: #EAE1D5;
+  gap: 10rpx;
+}
+
+.invite-local-title {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #5C5248;
+}
+
+.invite-local-desc {
+  font-size: 25rpx;
+  color: #7A7267;
+  line-height: 1.5;
+}
+
+/* 我的身份单行防误触入口 */
+.identity-entry-row {
+  margin-top: 24rpx;
+  background: #FAF7F2;
+  border: 2rpx solid #EFE7DC;
+  border-radius: 20rpx;
+  padding: 20rpx 22rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.identity-entry-left {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.identity-entry-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #2D261F;
+}
+
+.identity-entry-right {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  flex-shrink: 0;
+}
+
+.identity-current-pill {
+  font-size: 26rpx;
+  padding: 6rpx 18rpx;
+  font-weight: 600;
+}
+
+.creator-pill {
+  font-size: 22rpx;
+  padding: 2rpx 12rpx;
+}
+
+/* 编辑弹窗头像操作与日期占位 */
+.modal-avatar-actions {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  flex-shrink: 0;
+}
+
+.avatar-clear-link {
+  font-size: 25rpx;
+  font-weight: 600;
+  color: #8A7B6D;
+  background: #F1EAE0;
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+}
+
+.picker-placeholder {
+  color: #9A9086;
+}
+
+.picker-arrow {
+  color: #9A9086;
+  font-size: 34rpx;
+  line-height: 1;
+}
+
+/* 身份选择弹窗 */
+.role-modal-sheet {
+  height: 60vh;
+  max-height: 75vh;
+}
+
+/* 交接卡预览弹窗 */
+.handover-modal-sheet {
+  height: 82vh;
+  max-height: 88vh;
+}
+
+.handover-modal-tip {
+  margin-bottom: 16rpx;
+}
+
+.handover-textarea {
+  width: 100%;
+  height: 520rpx;
+  background: #FAF7F2;
+  border: 2rpx solid #EFE8DD;
+  border-radius: 18rpx;
+  padding: 22rpx;
+  font-size: 28rpx;
+  line-height: 1.6;
+  color: #2D261F;
+  box-sizing: border-box;
+}
+
+.handover-modal-footer {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.handover-reset-btn {
+  width: 220rpx !important;
+  flex-shrink: 0;
+}
+
+.handover-copy-btn {
+  flex: 1;
+}
+
+/* 长辈模式新增组件适配 */
+.elder-mode .offline-banner-text,
+.elder-mode .invite-local-desc {
+  font-size: 31rpx;
+}
+
+.elder-mode .invite-local-title,
+.elder-mode .identity-entry-title {
+  font-size: 36rpx;
+}
+
+.elder-mode .identity-entry-row {
+  flex-wrap: wrap;
+}
+
+.elder-mode .identity-current-pill,
+.elder-mode .creator-pill,
+.elder-mode .avatar-clear-link {
+  font-size: 30rpx;
+  padding: 6rpx 18rpx;
+}
+
+.elder-mode .handover-textarea {
+  font-size: 33rpx;
+  line-height: 1.65;
+}

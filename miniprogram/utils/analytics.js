@@ -1762,6 +1762,13 @@ function reconcileActiveSleepState({
   return { action: 'clear_local', nextSleep: null, shouldRetryPush: false };
 }
 
+function formatMemberDisplayName(role, nickname) {
+  const r = String(role || '家人').trim() || '家人';
+  const nick = String(nickname || '').trim();
+  if (!nick) return r;
+  return nick.includes(r) ? nick : `${r}（${nick}）`;
+}
+
 /**
  * 计算家庭成员的累计与近 7 天记录数（优先按 openId / creatorOpenId 精确归属，无 openId 时回退按 role）
  */
@@ -1771,6 +1778,8 @@ function computeMemberRecordStats(members, records, options) {
   const weekAgo = now - 7 * 86400000;
   const selfId = opts.selfId || '';
   const currentRole = opts.currentRole || '妈妈';
+  const creatorOpenId = String(opts.creatorOpenId || '').trim();
+  const list = Array.isArray(members) ? members : [];
 
   const openidTotalMap = {};
   const openidWeekMap = {};
@@ -1794,15 +1803,28 @@ function computeMemberRecordStats(members, records, options) {
     }
   });
 
-  return (Array.isArray(members) ? members : []).map((m) => {
+  // 若云端家庭缺少 createdBy 字段（极早期数据），回退到最早加入成员
+  let resolvedCreatorOid = creatorOpenId;
+  if (!resolvedCreatorOid && opts.isCloudMode && list.length > 0) {
+    const earliest = list[0];
+    resolvedCreatorOid = (earliest && (earliest.openId || earliest.openid)) || '';
+  }
+
+  return list.map((m) => {
     const memberOid = (m && (m.openId || m.openid)) || '';
     const useOid = Boolean(hasAnyOpenid && memberOid);
+    const role = (m && m.role) || '家人';
+    const nickname = String((m && m.nickname) || '').trim();
     return {
       ...m,
+      role,
+      nickname,
+      displayName: formatMemberDisplayName(role, nickname),
       isMe: Boolean((selfId && m && m._id === selfId) || (!selfId && m && m.role === currentRole)),
+      isCreator: Boolean(resolvedCreatorOid && memberOid && memberOid === resolvedCreatorOid),
       joinedText: m && m.joinedAt ? formatDate(m.joinedAt) : '',
-      totalCount: useOid ? (openidTotalMap[memberOid] || 0) : (roleTotalMap[m && m.role] || 0),
-      weekCount: useOid ? (openidWeekMap[memberOid] || 0) : (roleWeekMap[m && m.role] || 0)
+      totalCount: useOid ? (openidTotalMap[memberOid] || 0) : (roleTotalMap[role] || 0),
+      weekCount: useOid ? (openidWeekMap[memberOid] || 0) : (roleWeekMap[role] || 0)
     };
   });
 }
@@ -1815,6 +1837,7 @@ module.exports = {
   buildPeriodSummary,
   inferSleepType,
   reconcileActiveSleepState,
+  formatMemberDisplayName,
   computeMemberRecordStats,
   summarizeSleepRhythm,
   analyzeRoutineRhythm

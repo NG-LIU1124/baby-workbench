@@ -1,7 +1,28 @@
 <nav-bar title="宝宝与家庭" />
 <view class="page-container {{elderMode ? 'elder-mode' : ''}}">
+  <!-- 离线缓存只读状态条 -->
+  <view wx:if="{{isCloudMode && isOfflineSnapshot && hasFamily}}" class="offline-banner">
+    <text class="offline-banner-text">📡 当前网络较弱，正在展示最近一次同步的只读缓存数据</text>
+  </view>
+
+  <!-- 首次加载无快照时的轻量骨架屏（避免闪现占位姓名） -->
+  <view wx:if="{{loading && !hasFamily}}" class="card skeleton-card">
+    <view class="skeleton-hero">
+      <view class="skeleton-avatar"></view>
+      <view class="skeleton-lines">
+        <view class="skeleton-line skeleton-line-lg"></view>
+        <view class="skeleton-line skeleton-line-md"></view>
+      </view>
+    </view>
+    <view class="skeleton-grid">
+      <view class="skeleton-box"></view>
+      <view class="skeleton-box"></view>
+    </view>
+    <view class="skeleton-bar"></view>
+  </view>
+
   <!-- 云模式尚未加入家庭的空状态引导 -->
-  <view wx:if="{{isCloudMode && !hasFamily}}" class="card empty-family-card">
+  <view wx:elif="{{isCloudMode && !hasFamily}}" class="card empty-family-card">
     <view class="empty-family-emoji">👶</view>
     <view class="empty-family-title">暂未加入宝宝家庭</view>
     <view class="card-subtitle" style="margin-top: 8rpx;">您可以创建专属宝宝档案，或输入家人的家庭邀请码加入同步</view>
@@ -16,7 +37,7 @@
   <view class="card baby-hero-card">
     <view class="baby-hero-top">
       <view class="baby-avatar-wrap" bindtap="onQuickChangeAvatar">
-        <image wx:if="{{avatarDisplayUrl || baby.avatar}}" src="{{avatarDisplayUrl || baby.avatar}}" mode="aspectFill" class="baby-avatar-img" />
+        <image wx:if="{{avatarDisplayUrl}}" src="{{avatarDisplayUrl}}" mode="aspectFill" class="baby-avatar-img" binderror="onAvatarImageError" />
         <view wx:else class="baby-avatar-placeholder">{{baby.gender === 'girl' ? '👧' : '👦'}}</view>
         <view class="avatar-cam-badge">📷</view>
       </view>
@@ -37,10 +58,10 @@
       </view>
     </view>
 
-    <!-- 过敏/忌口醒目高亮提示（自动汇总档案与辅食/水果过敏记录） -->
-    <view wx:if="{{allergySummaryText || baby.allergies}}" class="allergy-alert-box">
+    <!-- 过敏/忌口醒目高亮提示（自动汇总档案与辅食/水果过敏记录，已过滤“无/暂无”） -->
+    <view wx:if="{{allergySummaryText}}" class="allergy-alert-box">
       <text class="allergy-alert-title">⚠️ 过敏食材汇总与忌口{{allergyCount > 0 ? '（' + allergyCount + '项）' : ''}}</text>
-      <text class="allergy-alert-val">{{allergySummaryText || baby.allergies}}</text>
+      <text class="allergy-alert-val">{{allergySummaryText}}</text>
     </view>
 
     <!-- 宝宝常用信息网格 -->
@@ -69,9 +90,9 @@
     <button class="btn-secondary handover-btn" bindtap="copyHandoverSummary">
       <view class="handover-btn-main">
         <text class="handover-btn-icon">📋</text>
-        <text class="handover-btn-title">一键复制带娃交接卡</text>
+        <text class="handover-btn-title">生成带娃交接卡</text>
       </view>
-      <text class="handover-btn-sub">发给长辈 / 阿姨</text>
+      <text class="handover-btn-sub">含奶量、饮水、排尿与待办 · 预览后复制发给长辈 / 阿姨</text>
     </button>
   </view>
 
@@ -79,13 +100,14 @@
   <view class="card">
     <view class="card-title-row">
       <text class="card-title">👨‍👩‍👧 全家协同共享</text>
-      <text class="edit-link" bindtap="openJoinModal">加入其他家庭</text>
+      <text wx:if="{{isCloudMode}}" class="edit-link" bindtap="openJoinModal">加入其他家庭</text>
     </view>
 
-    <view class="invite-box">
+    <!-- 云端模式：展示真实专属邀请码与分享入口 -->
+    <view wx:if="{{isCloudMode}}" class="invite-box">
       <view class="invite-head">
         <text class="invite-label">本家庭专属邀请码</text>
-        <text wx:if="{{isCloudMode}}" class="reset-code-link" bindtap="onRegenerateInviteCode">🔄 重置</text>
+        <text wx:if="{{isCreator}}" class="reset-code-link" bindtap="onRegenerateInviteCode">🔄 重置</text>
       </view>
       <view class="invite-code-panel">
         <text class="invite-code" user-select>{{inviteCode || '---- ---- ----'}}</text>
@@ -97,16 +119,21 @@
       </view>
     </view>
 
-    <view class="form-item" style="margin-top: 24rpx;">
-      <text class="form-label">我在本家庭的身份（记录时会显示该称呼）</text>
-      <view class="chip-group">
-        <view
-          wx:for="{{roles}}"
-          wx:key="*this"
-          class="chip {{currentRole === item ? 'chip-active' : ''}}"
-          data-role="{{item}}"
-          bindtap="selectMyRole"
-        >{{item}}</view>
+    <!-- 本地体验模式：弱化提示，避免分享无效邀请码误导家人 -->
+    <view wx:else class="invite-box invite-box-local">
+      <view class="invite-local-title">📱 当前为本机体验模式，暂不支持邀请共享</view>
+      <text class="invite-local-desc">本机体验模式下数据仅保存在这部手机中；开启云端同步后，即可生成专属家庭邀请码并一键微信分享给家人共同记录。</text>
+    </view>
+
+    <!-- 我的身份（单行入口，防止滑屏误触，弹窗支持备注称呼区分同角色成员） -->
+    <view class="identity-entry-row" bindtap="openRoleModal">
+      <view class="identity-entry-left">
+        <text class="identity-entry-title">我在本家庭的身份</text>
+        <text class="card-subtitle">记录时会显示该称呼，可加备注区分同角色家人</text>
+      </view>
+      <view class="identity-entry-right">
+        <text class="pill pill-warm identity-current-pill">{{currentIdentityText}}</text>
+        <text class="edit-link">切换 ›</text>
       </view>
     </view>
 
@@ -117,7 +144,8 @@
       </view>
       <view wx:for="{{members}}" wx:key="_id" class="member-row">
         <view class="member-left">
-          <text class="member-role">👤 {{item.role}}</text>
+          <text class="member-role">👤 {{item.displayName || item.role}}</text>
+          <text wx:if="{{item.isCreator}}" class="pill pill-blue creator-pill">创建者</text>
           <text wx:if="{{item.isMe}}" class="pill pill-warm me-pill">我</text>
         </view>
         <view class="member-right-wrap">
@@ -125,7 +153,7 @@
             <text class="member-stat">已记 {{item.totalCount}} 条{{item.weekCount > 0 ? ' · 本周+' + item.weekCount : ''}}</text>
             <text class="card-subtitle">{{item.joinedText}} 加入</text>
           </view>
-          <text wx:if="{{isCloudMode && !item.isMe}}" class="member-remove-btn" data-id="{{item._id}}" data-role="{{item.role}}" bindtap="onRemoveMember">移出</text>
+          <text wx:if="{{isCloudMode && isCreator && !item.isMe && !item.isCreator}}" class="member-remove-btn" data-id="{{item._id}}" data-role="{{item.role}}" data-name="{{item.displayName || item.role}}" bindtap="onRemoveMember">移出</text>
         </view>
       </view>
       <view wx:if="{{isCloudMode}}" class="leave-family-row">
@@ -163,18 +191,18 @@
       <text class="pill {{isCloudMode ? 'pill-green' : 'pill-warm'}}">{{isCloudMode ? '☁️ 云端同步' : '📱 本地体验'}}</text>
     </view>
     <view class="sync-info-box">
-      <text class="sync-info-text">{{isCloudMode ? '全家手机打开小程序即可实时同步全部成长记录' : '当前为本机演示模式；在 miniprogram/config.js 填入云环境 ID 即可开启全家多手机同步'}}</text>
+      <text class="sync-info-text">{{isCloudMode ? '全家手机打开小程序即可实时同步全部成长记录' : '当前为本机体验模式，数据仅保存在这部手机；开启云同步后即可与全家多部手机实时共享'}}</text>
     </view>
     <view class="backup-grid">
       <view class="backup-tile" hover-class="backup-tile-hover" bindtap="exportBackup">
         <text class="backup-tile-icon">📤</text>
         <text class="backup-tile-title">导出备份</text>
-        <text class="backup-tile-desc">发文件 / 复制JSON</text>
+        <text class="backup-tile-desc">发送文件 / 复制文本</text>
       </view>
       <view class="backup-tile" hover-class="backup-tile-hover" bindtap="openImportModal">
         <text class="backup-tile-icon">📥</text>
         <text class="backup-tile-title">{{isCloudMode ? '合并导入' : '导入恢复'}}</text>
-        <text class="backup-tile-desc">{{isCloudMode ? '本地JSON迁入云端' : '粘贴 JSON 还原'}}</text>
+        <text class="backup-tile-desc">{{isCloudMode ? '文件 / 文本迁入云端' : '选文件或粘贴恢复'}}</text>
       </view>
     </view>
     <view wx:if="{{!isCloudMode}}" class="reset-demo-row">
@@ -201,18 +229,21 @@
       <scroll-view scroll-y="{{true}}" class="family-modal-scroll">
         <view class="family-modal-scroll-inner">
           <view class="modal-avatar-row" bindtap="onModalChangeAvatar">
-            <image wx:if="{{babyFormAvatarUrl || babyForm.avatar}}" src="{{babyFormAvatarUrl || babyForm.avatar}}" mode="aspectFill" class="modal-avatar-img" />
+            <image wx:if="{{babyFormAvatarUrl}}" src="{{babyFormAvatarUrl}}" mode="aspectFill" class="modal-avatar-img" binderror="onModalAvatarImageError" />
             <view wx:else class="modal-avatar-placeholder">{{babyForm.gender === 'girl' ? '👧' : '👦'}}</view>
             <view class="modal-avatar-tip">
               <text class="modal-avatar-title">宝宝头像</text>
               <text class="card-subtitle">点击拍照或从相册更换</text>
             </view>
-            <text class="edit-link">更换 ›</text>
+            <view class="modal-avatar-actions">
+              <text wx:if="{{babyForm.avatar || babyFormAvatarUrl}}" class="avatar-clear-link" catchtap="onModalClearAvatar">恢复默认</text>
+              <text class="edit-link">更换 ›</text>
+            </view>
           </view>
 
           <view class="form-item">
             <text class="form-label">宝宝小名 *</text>
-            <input class="form-input" value="{{babyForm.name}}" data-field="name" bindinput="onBabyInput" />
+            <input class="form-input" placeholder="如：小团子、乐乐" maxlength="16" value="{{babyForm.name}}" data-field="name" bindinput="onBabyInput" />
           </view>
           <view class="form-item">
             <text class="form-label">性别（用于匹配 WHO 生长标准）</text>
@@ -223,8 +254,11 @@
           </view>
           <view class="form-item">
             <text class="form-label">出生日期</text>
-            <picker mode="date" value="{{babyForm.birthDate}}" end="{{todayStr}}" data-field="birthDate" bindchange="onBabyInput">
-              <view class="picker-box">{{babyForm.birthDate}}</view>
+            <picker mode="date" value="{{babyForm.birthDate || todayStr}}" end="{{todayStr}}" data-field="birthDate" bindchange="onBabyInput">
+              <view class="picker-box">
+                <text class="{{babyForm.birthDate ? '' : 'picker-placeholder'}}">{{babyForm.birthDate || '请选择出生日期'}}</text>
+                <text class="picker-arrow">›</text>
+              </view>
             </picker>
           </view>
           <view class="form-item">
@@ -251,11 +285,11 @@
           </view>
           <view class="form-item">
             <text class="form-label">医保卡号 / 预防接种证号（选填）</text>
-            <input class="form-input" placeholder="看病挂号或预约打针时可一键复制" value="{{babyForm.medicalCardNo}}" data-field="medicalCardNo" bindinput="onBabyInput" />
+            <input class="form-input" placeholder="看病挂号或预约打针时可一键复制" maxlength="32" value="{{babyForm.medicalCardNo}}" data-field="medicalCardNo" bindinput="onBabyInput" />
           </view>
           <view class="form-item" style="margin-bottom: 8rpx;">
             <text class="form-label">⚠️ 已知过敏或忌口</text>
-            <input class="form-input" placeholder="例如：芒果、蛋清轻微过敏（将在档案顶部醒目提示）" value="{{babyForm.allergies}}" data-field="allergies" bindinput="onBabyInput" />
+            <input class="form-input" placeholder="例如：芒果、蛋清轻微过敏（若无过敏留空即可）" maxlength="60" value="{{babyForm.allergies}}" data-field="allergies" bindinput="onBabyInput" />
           </view>
         </view>
       </scroll-view>
@@ -267,7 +301,79 @@
   </view>
 </view>
 
-<!-- 弹窗2：输入邀请码加入家庭 -->
+<!-- 弹窗2：切换我的家庭身份与备注称呼 -->
+<view wx:if="{{showRoleModal}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}">
+  <view class="family-modal-backdrop" catchtouchmove="noop" bindtap="closeRoleModal"></view>
+  <view class="modal-sheet family-modal-sheet role-modal-sheet" catchtap="noop">
+    <view class="modal-header family-modal-header" catchtouchmove="noop">
+      <text class="modal-title">👤 设置我在本家庭的身份</text>
+      <text class="modal-close" bindtap="closeRoleModal">关闭</text>
+    </view>
+    <view class="family-modal-scroll-wrap">
+      <scroll-view scroll-y="{{true}}" class="family-modal-scroll">
+        <view class="family-modal-scroll-inner">
+          <view class="form-item">
+            <text class="form-label">选择身份</text>
+            <view class="chip-group">
+              <view
+                wx:for="{{roles}}"
+                wx:key="*this"
+                class="chip {{roleForm.role === item ? 'chip-active' : ''}}"
+                data-role="{{item}}"
+                bindtap="onRoleModalPick"
+              >{{item}}</view>
+            </view>
+          </view>
+          <view class="form-item" style="margin-bottom: 8rpx;">
+            <text class="form-label">备注称呼（选填，用于区分同角色家人）</text>
+            <input
+              class="form-input"
+              maxlength="12"
+              placeholder="例如：王阿姨、李阿姨、大宝妈（留空仅显示身份）"
+              value="{{roleForm.nickname}}"
+              bindinput="onRoleNicknameInput"
+            />
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+    <view class="family-modal-footer" catchtouchmove="noop">
+      <button class="btn-primary" disabled="{{roleSaving}}" bindtap="submitMyRole">{{roleSaving ? '保存中...' : '确认保存身份'}}</button>
+    </view>
+  </view>
+</view>
+
+<!-- 弹窗3：带娃交接卡预览与微调 -->
+<view wx:if="{{showHandoverModal}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}">
+  <view class="family-modal-backdrop" catchtouchmove="noop" bindtap="closeHandoverModal"></view>
+  <view class="modal-sheet family-modal-sheet handover-modal-sheet" catchtap="noop">
+    <view class="modal-header family-modal-header" catchtouchmove="noop">
+      <text class="modal-title">📋 带娃交接卡预览</text>
+      <text class="modal-close" bindtap="closeHandoverModal">关闭</text>
+    </view>
+    <view class="family-modal-scroll-wrap">
+      <scroll-view scroll-y="{{true}}" class="family-modal-scroll">
+        <view class="family-modal-scroll-inner">
+          <view class="handover-modal-tip">
+            <text class="card-subtitle">已自动汇总今日奶量、饮水、辅食水果、睡眠、排便排尿与待办，可直接微调补充后复制发送。</text>
+          </view>
+          <textarea
+            class="handover-textarea"
+            maxlength="-1"
+            value="{{handoverText}}"
+            bindinput="onHandoverInput"
+          />
+        </view>
+      </scroll-view>
+    </view>
+    <view class="family-modal-footer handover-modal-footer" catchtouchmove="noop">
+      <button class="btn-secondary handover-reset-btn" bindtap="resetHandoverText">重新生成</button>
+      <button class="btn-primary handover-copy-btn" bindtap="confirmCopyHandover">📋 复制交接卡</button>
+    </view>
+  </view>
+</view>
+
+<!-- 弹窗4：输入邀请码加入家庭 -->
 <view wx:if="{{showJoinModal}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeJoinModal" catchtouchmove="noop">
   <view class="modal-sheet" catchtap="noop">
     <view class="modal-header">
@@ -288,26 +394,26 @@
   </view>
 </view>
 
-<!-- 弹窗3：导入恢复 JSON 备份（支持从微信聊天选择 .json 文件或粘贴文本） -->
+<!-- 弹窗5：导入恢复备份（支持从微信聊天选择备份文件或粘贴文本） -->
 <view wx:if="{{showImportModal}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}">
   <view class="family-modal-backdrop" catchtouchmove="noop" bindtap="closeImportModal"></view>
   <view class="modal-sheet family-modal-sheet import-modal-sheet" catchtap="noop">
     <view class="modal-header family-modal-header" catchtouchmove="noop">
-      <text class="modal-title">{{isCloudMode ? '📥 合并导入本地 JSON 到云端' : '📥 导入 / 恢复 JSON 备份'}}</text>
+      <text class="modal-title">{{isCloudMode ? '📥 合并导入备份到云端' : '📥 导入 / 恢复数据备份'}}</text>
       <text class="modal-close" bindtap="closeImportModal">关闭</text>
     </view>
 
     <view class="family-modal-scroll-wrap">
       <scroll-view scroll-y="{{true}}" class="family-modal-scroll">
         <view class="family-modal-scroll-inner">
-          <view class="card-subtitle" style="margin-bottom: 18rpx;">{{isCloudMode ? '可从微信聊天选择导出的 .json 备份文件（支持大备份分批导入），或粘贴文本；将以安全去重方式合并至当前云端家庭，不会覆盖已有记录。' : '可从微信聊天选择导出的 .json 备份文件，或粘贴文本；确认后将覆盖当前本机数据。'}}</view>
+          <view class="card-subtitle" style="margin-bottom: 18rpx;">{{isCloudMode ? '可从微信聊天选择之前导出的备份文件（支持大数据分批导入），或粘贴备份文本；将以安全去重方式合并至当前云端家庭，不会覆盖已有记录。' : '可从微信聊天选择之前导出的备份文件，或粘贴备份文本；确认后将覆盖当前本机数据。'}}</view>
 
           <view class="import-file-card {{importFileName ? 'import-file-card-selected' : ''}}" bindtap="onChooseImportFile">
             <view class="import-file-left">
               <text class="import-file-icon">📂</text>
               <view class="import-file-info">
-                <text class="import-file-title">{{importFileName ? '已选择备份文件' : '从微信聊天选择 .json 文件（推荐）'}}</text>
-                <text class="import-file-sub">{{importFileName ? (importFileName + ' · ' + importFileSummary) : '适合通过「发送 .json 文件到微信」导出的大备份'}}</text>
+                <text class="import-file-title">{{importFileName ? '已选择备份文件' : '从微信聊天选择备份文件（推荐）'}}</text>
+                <text class="import-file-sub">{{importFileName ? (importFileName + ' · ' + importFileSummary) : '适合通过「发送备份文件到微信」保存的大备份'}}</text>
               </view>
             </view>
             <text wx:if="{{importFileName}}" class="import-file-clear" catchtap="onClearImportFile">清除</text>
@@ -316,13 +422,13 @@
 
           <view class="form-item" style="margin-top: 20rpx; margin-bottom: 8rpx;">
             <view class="import-head-row">
-              <text class="form-label" style="margin-bottom: 0;">或粘贴备份内容（JSON）</text>
+              <text class="form-label" style="margin-bottom: 0;">或粘贴备份文本</text>
               <text class="edit-link" bindtap="onPasteImportJson">📋 从剪贴板读取</text>
             </view>
             <textarea
               class="import-textarea"
               maxlength="-1"
-              placeholder="若已选择 .json 文件则无需粘贴；否则可在此粘贴导出的 JSON 备份文本..."
+              placeholder="若已选择备份文件则无需粘贴；否则可在此粘贴之前复制的备份文本..."
               value="{{importJsonText}}"
               bindinput="onImportJsonInput"
             />

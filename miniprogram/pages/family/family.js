@@ -1,16 +1,10 @@
 const config = require('../../config');
 const storage = require('../../services/storage');
-const {
-  calcBabyAge,
-  formatDate,
-  formatTime,
-  formatDurationMin,
-  isSameDay,
-  formatRelativeDuration
-} = require('../../utils/date');
-const { getPlanCountdown, computeStandardPlanRecalcUpdates } = require('../../utils/schedule');
-const { computeMemberRecordStats } = require('../../utils/analytics');
+const { calcBabyAge, formatDate } = require('../../utils/date');
+const { computeStandardPlanRecalcUpdates } = require('../../utils/schedule');
+const { computeMemberRecordStats, formatMemberDisplayName } = require('../../utils/analytics');
 const { buildAllergySummary } = require('../../utils/diet');
+const { buildHandoverSummary } = require('../../utils/handover');
 const { normalizeInviteCode, isValidInviteCodeFormat } = require('../../utils/inviteCode');
 
 const app = getApp();
@@ -76,25 +70,28 @@ function calcBirthdayMeta(birthDateStr, nowTs) {
   return { daysAlive, birthdayText };
 }
 
+function isCloudFileId(url) {
+  return String(url || '').trim().startsWith('cloud://');
+}
+
+function hasAnyOpenModal(d) {
+  return Boolean(
+    d && (d.showBabyModal || d.showJoinModal || d.showImportModal || d.showRoleModal || d.showHandoverModal)
+  );
+}
+
 Page({
   data: {
     elderMode: false,
     isCloudMode: false,
-    hasFamily: true,
+    loading: true,
+    hasFamily: false,
+    isOfflineSnapshot: false,
+    isCreator: false,
     todayStr: '',
     roles: config.ROLES,
     bloodTypes: BLOOD_TYPES,
-    baby: {
-      name: '小团子',
-      gender: 'boy',
-      birthDate: '',
-      allergies: '',
-      avatar: '',
-      bloodType: '',
-      birthWeightKg: '',
-      birthHeightCm: '',
-      medicalCardNo: ''
-    },
+    baby: getEmptyBaby(),
     avatarDisplayUrl: '',
     babyFormAvatarUrl: '',
     ageText: '',
@@ -103,6 +100,8 @@ Page({
     birthBodyText: '未填写',
     inviteCode: '',
     currentRole: '妈妈',
+    currentNickname: '',
+    currentIdentityText: '妈妈',
     members: [],
     totalRecordsCount: 0,
     allergySummaryText: '',
@@ -121,6 +120,16 @@ Page({
       medicalCardNo: ''
     },
 
+    showRoleModal: false,
+    roleSaving: false,
+    roleForm: {
+      role: '妈妈',
+      nickname: ''
+    },
+
+    showHandoverModal: false,
+    handoverText: '',
+
     showJoinModal: false,
     joinForm: { inviteCode: '', role: '爸爸' },
 
@@ -132,22 +141,29 @@ Page({
 
   onShow() {
     const elder = app.getElderMode ? app.getElderMode() : false;
+    const isCloud = storage.isCloudMode();
     if (app.attachTabBarAutoHide) {
-      app.attachTabBarAutoHide(this, (d) => Boolean(d.showBabyModal || d.showJoinModal || d.showImportModal));
+      app.attachTabBarAutoHide(this, (d) => hasAnyOpenModal(d));
     }
     if (app.syncTabBar) {
       app.syncTabBar(this, {
         selected: 4,
         elderMode: elder,
-        hidden: Boolean(this.data.showBabyModal || this.data.showJoinModal || this.data.showImportModal)
+        hidden: hasAnyOpenModal(this.data)
       });
     }
-    this.setData({ elderMode: elder, todayStr: formatDate(Date.now()) });
-    this.loadFamily();
+    this.setData({ elderMode: elder, isCloudMode: isCloud, todayStr: formatDate(Date.now()) });
+    this.loadFamily({ force: false });
+
+    // 若从首页收到新家庭邀请卡片并确认切换，自动弹出加入家庭弹窗并回填邀请码
+    if (isCloud && app && app.globalData && app.globalData.autoOpenJoinModal && app.globalData.pendingInviteCode) {
+      app.globalData.autoOpenJoinModal = false;
+      this.openJoinModal();
+    }
   },
 
   onShareAppMessage() {
-    if (!this.data.hasFamily) {
+    if (!this.data.isCloudMode || !this.data.hasFamily) {
       return {
         title: '宝宝成长工作台 · 一起记录宝宝的每日成长',
         path: '/pages/home/home'
@@ -168,6 +184,10 @@ Page({
     this._records = [];
     this._plans = [];
     this._todos = [];
+    this._hasRenderedFamily = false;
+    this._lastCloudLoadAt = 0;
+    this._resolvedAvatarSource = '';
+    this._avatarResolveSeq = (this._avatarResolveSeq || 0) + 1;
     if (app && app.globalData) {
       app.globalData.family = null;
       app.globalData.member = null;
@@ -175,7 +195,10 @@ Page({
     }
     this.setData({
       isCloudMode: Boolean(isCloud),
+      loading: false,
       hasFamily: false,
+      isOfflineSnapshot: false,
+      isCreator: false,
       baby: getEmptyBaby(),
       avatarDisplayUrl: '',
       babyFormAvatarUrl: '',
@@ -185,11 +208,132 @@ Page({
       birthBodyText: '未填写',
       inviteCode: '',
       currentRole: '妈妈',
+      currentNickname: '',
+      currentIdentityText: '妈妈',
       members: [],
       totalRecordsCount: 0,
       allergySummaryText: '',
       allergyCount: 0,
-      showBabyModal: false
+      showBabyModal: false,
+      showRoleModal: false,
+      showHandoverModal: false
+    });
+  },
+
+  syncAvatarDisplay(rawAvatar) {
+    const raw = String(rawAvatar || '').trim();
+    if (!raw) {
+      this._avatarResolveSeq = (this._avatarResolveSeq || 0) + 1;
+      this._resolvedAvatarSource = '';
+      if (this.data.avatarDisplayUrl) {
+        this.setData({ avatarDisplayUrl: '' });
+      }
+      return;
+    }
+    if (!isCloudFileId(raw)) {
+      this._avatarResolveSeq = (this._avatarResolveSeq || 0) + 1;
+      this._resolvedAvatarSource = raw;
+      if (this.data.avatarDisplayUrl !== raw) {
+        this.setData({ avatarDisplayUrl: raw });
+      }
+      return;
+    }
+    // 同一云头像已解析成功时复用，避免刷新闪烁
+    if (raw === this._resolvedAvatarSource && this.data.avatarDisplayUrl) {
+      return;
+    }
+    // 切换家庭或新头像先清空旧图，避免显示上一个家庭的残影或直接渲染 cloud:// 导致非上传成员裂图
+    this._resolvedAvatarSource = '';
+    if (this.data.avatarDisplayUrl) {
+      this.setData({ avatarDisplayUrl: '' });
+    }
+    const seq = (this._avatarResolveSeq || 0) + 1;
+    this._avatarResolveSeq = seq;
+    if (!storage.resolveSingleFileUrl) return;
+    storage
+      .resolveSingleFileUrl(raw)
+      .then((url) => {
+        if (seq !== this._avatarResolveSeq) return;
+        const resolved = String(url || '').trim();
+        if (resolved && !isCloudFileId(resolved)) {
+          this._resolvedAvatarSource = raw;
+          this.setData({ avatarDisplayUrl: resolved });
+        }
+      })
+      .catch(() => {});
+  },
+
+  onAvatarImageError() {
+    this._resolvedAvatarSource = '';
+    if (this.data.avatarDisplayUrl) {
+      this.setData({ avatarDisplayUrl: '' });
+    }
+  },
+
+  onModalAvatarImageError() {
+    if (this.data.babyFormAvatarUrl) {
+      this.setData({ babyFormAvatarUrl: '' });
+    }
+  },
+
+  applyFamilyData(ctx, records, plans, todos, meta) {
+    const opts = meta && typeof meta === 'object' ? meta : {};
+    const isCloud = Boolean(opts.isCloud);
+    this._family = ctx.family;
+    this._records = Array.isArray(records) ? records : [];
+    this._plans = Array.isArray(plans) ? plans : [];
+    this._todos = Array.isArray(todos) ? todos : [];
+
+    if (app && app.globalData) {
+      app.globalData.family = ctx.family;
+      app.globalData.member = ctx.member;
+      app.globalData.members = ctx.members || [];
+    }
+
+    const baby = ctx.family.baby || getEmptyBaby();
+    const ageInfo = calcBabyAge(baby.birthDate);
+    const bdayMeta = calcBirthdayMeta(baby.birthDate);
+    const currentRole = (ctx.member && ctx.member.role) || '妈妈';
+    const currentNickname = String((ctx.member && ctx.member.nickname) || '').trim();
+    const currentIdentityText = formatMemberDisplayName(currentRole, currentNickname);
+    const selfId = ctx.member && ctx.member._id;
+    const creatorOpenId = (ctx.family && ctx.family.createdBy) || '';
+
+    const members = computeMemberRecordStats(ctx.members || [], this._records, {
+      selfId,
+      currentRole,
+      creatorOpenId,
+      isCloudMode: isCloud
+    });
+    const isCreator = Boolean(isCloud && members.some((m) => m.isMe && m.isCreator));
+
+    const bodyParts = [];
+    if (baby.birthWeightKg) bodyParts.push(`${baby.birthWeightKg}kg`);
+    if (baby.birthHeightCm) bodyParts.push(`${baby.birthHeightCm}cm`);
+    const birthBodyText = bodyParts.length > 0 ? bodyParts.join(' / ') : '未填写';
+    const allergySum = buildAllergySummary(this._records, baby.allergies, Date.now());
+
+    this.syncAvatarDisplay(baby.avatar);
+
+    this.setData({
+      isCloudMode: isCloud,
+      loading: false,
+      hasFamily: true,
+      isOfflineSnapshot: opts.isSWRPreview ? false : Boolean(opts.isOfflineSnapshot),
+      isCreator,
+      baby,
+      ageText: ageInfo.text,
+      daysAliveText: bdayMeta.daysAlive > 0 ? `来到世界第 ${bdayMeta.daysAlive} 天` : '',
+      birthdayText: bdayMeta.birthdayText,
+      birthBodyText,
+      inviteCode: isCloud ? ctx.family.inviteCode || '' : '',
+      currentRole,
+      currentNickname,
+      currentIdentityText,
+      members,
+      totalRecordsCount: this._records.length,
+      allergySummaryText: allergySum.summaryNamesText || '',
+      allergyCount: allergySum.totalCount
     });
   },
 
@@ -223,13 +367,45 @@ Page({
   },
 
   onPullDownRefresh() {
-    this.loadFamily().finally(() => {
+    this.loadFamily({ force: true }).finally(() => {
       wx.stopPullDownRefresh();
     });
   },
 
-  async loadFamily() {
+  async loadFamily(options) {
+    const force = !options || options.force !== false;
     const isCloud = storage.isCloudMode();
+
+    // 1. 首屏 SWR 秒开：优先用本地快照渲染（无快照时保持轻量骨架屏，不闪现写死的样例名）
+    if (!this._hasRenderedFamily && storage.getHomeSnapshot) {
+      const snap = storage.getHomeSnapshot();
+      if (snap && snap.ctx && snap.ctx.family) {
+        this._hasRenderedFamily = true;
+        this.applyFamilyData(snap.ctx, snap.records, snap.plans, snap.todos, {
+          isCloud,
+          isOfflineSnapshot: false,
+          isSWRPreview: true
+        });
+      }
+    }
+
+    // 2. 30 秒内切回家庭页且无跨页写入时，复用当前内存数据跳过重复拉取
+    const lastMut = storage.getLastMutationTime ? storage.getLastMutationTime() : 0;
+    const hasExternalMutation = lastMut > (this._lastSyncedMutationAt || 0);
+    if (
+      !force &&
+      this._hasRenderedFamily &&
+      !hasExternalMutation &&
+      !this.data.isOfflineSnapshot &&
+      this._lastCloudLoadAt &&
+      Date.now() - this._lastCloudLoadAt < 30000
+    ) {
+      return;
+    }
+
+    const seq = (this._loadSeq || 0) + 1;
+    this._loadSeq = seq;
+
     try {
       const [ctx, records, plans, todos] = await Promise.all([
         storage.bootstrap(),
@@ -237,75 +413,45 @@ Page({
         storage.listPlans().catch(() => []),
         storage.listTodos().catch(() => [])
       ]);
-
-      this._records = records || [];
-      this._plans = plans || [];
-      this._todos = todos || [];
+      if (seq !== this._loadSeq) return;
 
       if (!ctx || !ctx.family) {
         this.resetFamilyState(isCloud);
         return;
       }
-      this._family = ctx.family;
-      app.globalData.family = ctx.family;
-      app.globalData.member = ctx.member;
-      app.globalData.members = ctx.members || [];
 
-      const baby = ctx.family.baby || {};
-      const ageInfo = calcBabyAge(baby.birthDate);
-      const bdayMeta = calcBirthdayMeta(baby.birthDate);
-      const currentRole = (ctx.member && ctx.member.role) || '妈妈';
-      const selfId = ctx.member && ctx.member._id;
-
-      // 优先按 creatorOpenId / member.openId 统计每位成员的累计与近 7 天记录数（无 openId 时回退到角色名）
-      const members = computeMemberRecordStats(ctx.members || [], this._records, {
-        selfId,
-        currentRole
-      });
-
-      const bodyParts = [];
-      if (baby.birthWeightKg) bodyParts.push(`${baby.birthWeightKg}kg`);
-      if (baby.birthHeightCm) bodyParts.push(`${baby.birthHeightCm}cm`);
-      const birthBodyText = bodyParts.length > 0 ? bodyParts.join(' / ') : '未填写';
-      const allergySum = buildAllergySummary(this._records, baby.allergies, Date.now());
-
-      if (baby.avatar && storage.resolveSingleFileUrl) {
-        storage
-          .resolveSingleFileUrl(baby.avatar)
-          .then((url) => {
-            if (url) this.setData({ avatarDisplayUrl: url });
-          })
-          .catch(() => {});
-      } else {
-        this.setData({ avatarDisplayUrl: '' });
+      const fromOffline = Boolean(isCloud && storage.isOfflineSnapshot && storage.isOfflineSnapshot());
+      this._hasRenderedFamily = true;
+      this._lastSyncedMutationAt = storage.getLastMutationTime ? storage.getLastMutationTime() : Date.now();
+      if (!fromOffline) {
+        this._lastCloudLoadAt = Date.now();
       }
-
-      this.setData({
-        isCloudMode: isCloud,
-        hasFamily: true,
-        baby,
-        ageText: ageInfo.text,
-        daysAliveText: bdayMeta.daysAlive > 0 ? `来到世界第 ${bdayMeta.daysAlive} 天` : '',
-        birthdayText: bdayMeta.birthdayText,
-        birthBodyText,
-        inviteCode: ctx.family.inviteCode || '',
-        currentRole,
-        members,
-        totalRecordsCount: this._records.length,
-        allergySummaryText: allergySum.summaryNamesText || baby.allergies || '',
-        allergyCount: allergySum.totalCount
+      this.applyFamilyData(ctx, records, plans, todos, {
+        isCloud,
+        isOfflineSnapshot: fromOffline
       });
     } catch (err) {
-      wx.showToast({ title: err.message || '加载失败', icon: 'none' });
+      if (seq !== this._loadSeq) return;
+      if (!this._hasRenderedFamily) {
+        this.setData({ loading: false, isCloudMode: isCloud });
+      }
+      wx.showToast({ title: (err && err.message) || '加载失败', icon: 'none' });
     }
   },
 
   copyInviteCode() {
+    if (!this.data.isCloudMode) {
+      wx.showToast({ title: '本机体验模式暂不支持邀请码共享', icon: 'none' });
+      return;
+    }
     if (!this.data.inviteCode) return;
     wx.setClipboardData({
       data: this.data.inviteCode,
       success: () => {
         wx.showToast({ title: '已复制邀请码，发给家人即可加入', icon: 'none' });
+      },
+      fail: () => {
+        wx.showToast({ title: '复制失败，请稍后重试', icon: 'none' });
       }
     });
   },
@@ -317,23 +463,37 @@ Page({
       data: no,
       success: () => {
         wx.showToast({ title: '已复制医保/接种证号', icon: 'none' });
+      },
+      fail: () => {
+        wx.showToast({ title: '复制失败，请稍后重试', icon: 'none' });
       }
     });
   },
 
-  chooseAvatarImage(onDone) {
+  chooseAvatarImage(onUploaded, onSuccess) {
     const handlePicked = async (path) => {
       if (!path) return;
-      wx.showLoading({ title: '保存头像中...' });
+      let loadingShown = false;
       try {
+        wx.showLoading({ title: '保存头像中...', mask: true });
+        loadingShown = true;
         const saved = await storage.uploadImage(path, 'baby_avatars');
-        wx.hideLoading();
-        if (saved && typeof onDone === 'function') {
-          await onDone(saved);
+        if (saved && typeof onUploaded === 'function') {
+          await onUploaded(saved);
+        }
+        if (loadingShown) {
+          wx.hideLoading();
+          loadingShown = false;
+        }
+        if (saved && typeof onSuccess === 'function') {
+          onSuccess(saved);
         }
       } catch (err) {
-        wx.hideLoading();
-        wx.showToast({ title: '头像保存失败', icon: 'none' });
+        if (loadingShown) {
+          wx.hideLoading();
+          loadingShown = false;
+        }
+        wx.showToast({ title: (err && err.message) || '头像保存失败', icon: 'none' });
       }
     };
 
@@ -361,21 +521,69 @@ Page({
     }
   },
 
-  onQuickChangeAvatar() {
-    this.chooseAvatarImage(async (savedUrl) => {
-      const nextBaby = { ...this.data.baby, avatar: savedUrl };
+  async clearBabyAvatarDirectly() {
+    let loadingShown = false;
+    try {
+      wx.showLoading({ title: '恢复默认头像...', mask: true });
+      loadingShown = true;
+      const nextBaby = { ...this.data.baby, avatar: '' };
       await storage.updateBaby(nextBaby);
-      wx.showToast({ title: '宝宝头像已更新', icon: 'success' });
-      await this.loadFamily();
+      this.syncAvatarDisplay('');
+      await this.loadFamily({ force: true });
+      if (loadingShown) {
+        wx.hideLoading();
+        loadingShown = false;
+      }
+      wx.showToast({ title: '已恢复默认头像', icon: 'success' });
+    } catch (err) {
+      if (loadingShown) {
+        wx.hideLoading();
+        loadingShown = false;
+      }
+      wx.showToast({ title: (err && err.message) || '操作失败', icon: 'none' });
+    }
+  },
+
+  onQuickChangeAvatar() {
+    const startPick = () => {
+      this.chooseAvatarImage(
+        async (savedUrl) => {
+          const nextBaby = { ...this.data.baby, avatar: savedUrl };
+          await storage.updateBaby(nextBaby);
+          await this.loadFamily({ force: true });
+        },
+        () => {
+          wx.showToast({ title: '宝宝头像已更新', icon: 'success' });
+        }
+      );
+    };
+
+    const hasAvatar = Boolean((this.data.baby && this.data.baby.avatar) || this.data.avatarDisplayUrl);
+    if (!hasAvatar) {
+      startPick();
+      return;
+    }
+    wx.showActionSheet({
+      itemList: ['更换宝宝头像', '恢复默认头像'],
+      success: (res) => {
+        if (res.tapIndex === 0) {
+          startPick();
+        } else if (res.tapIndex === 1) {
+          this.clearBabyAvatarDirectly();
+        }
+      }
     });
   },
 
   onModalChangeAvatar() {
     this.chooseAvatarImage(async (savedUrl) => {
-      let displayUrl = savedUrl;
-      if (storage.resolveSingleFileUrl) {
+      let displayUrl = isCloudFileId(savedUrl) ? '' : savedUrl;
+      if (isCloudFileId(savedUrl) && storage.resolveSingleFileUrl) {
         try {
-          displayUrl = (await storage.resolveSingleFileUrl(savedUrl)) || savedUrl;
+          const resolved = await storage.resolveSingleFileUrl(savedUrl);
+          if (resolved && !isCloudFileId(resolved)) {
+            displayUrl = resolved;
+          }
         } catch (e) {}
       }
       this.setData({
@@ -385,12 +593,25 @@ Page({
     });
   },
 
+  onModalClearAvatar() {
+    this._modalAvatarResolveSeq = (this._modalAvatarResolveSeq || 0) + 1;
+    this.setData({
+      'babyForm.avatar': '',
+      babyFormAvatarUrl: ''
+    });
+    wx.showToast({ title: '已恢复默认头像（保存后生效）', icon: 'none' });
+  },
+
   goHomeOnboarding() {
     wx.switchTab({ url: '/pages/home/home' });
   },
 
   onRegenerateInviteCode() {
     if (!this.data.isCloudMode) return;
+    if (!this.data.isCreator) {
+      wx.showToast({ title: '仅家庭创建者可重置邀请码', icon: 'none' });
+      return;
+    }
     wx.showModal({
       title: '重置家庭邀请码？',
       content: '重置后旧邀请码立即失效，已加入的家人不受影响。',
@@ -415,10 +636,15 @@ Page({
   },
 
   onRemoveMember(e) {
-    const { id, role } = e.currentTarget.dataset;
+    const { id, role, name } = e.currentTarget.dataset;
     if (!id || !this.data.isCloudMode) return;
+    if (!this.data.isCreator) {
+      wx.showToast({ title: '仅家庭创建者可移出成员', icon: 'none' });
+      return;
+    }
+    const label = name || role || '家人';
     wx.showModal({
-      title: `移出成员「${role || '家人'}」？`,
+      title: `移出成员「${label}」？`,
       content: '移出后对方将无法访问本家庭记录（可凭新邀请码重新加入），对方此前填写的历史记录仍会保留。',
       confirmText: '确认移出',
       confirmColor: '#E55B5B',
@@ -429,7 +655,7 @@ Page({
           await storage.removeMember(id);
           wx.hideLoading();
           wx.showToast({ title: '已移出该成员', icon: 'success' });
-          await this.loadFamily();
+          await this.loadFamily({ force: true });
         } catch (err) {
           wx.hideLoading();
           wx.showToast({ title: (err && err.message) || '移出失败', icon: 'none' });
@@ -440,10 +666,14 @@ Page({
 
   onLeaveFamily() {
     if (!this.data.isCloudMode) return;
+    const isLastMember = (this.data.members || []).length <= 1;
     wx.showModal({
-      title: '退出当前家庭？',
-      content: '退出后本机将不再同步该家庭的记录，稍后可重新创建家庭或输入邀请码加入其他家庭。',
-      confirmText: '确认退出',
+      title: isLastMember ? '⚠️ 您是当前家庭唯一成员' : '退出当前家庭？',
+      content: isLastMember
+        ? '退出后家庭将暂无其他成员管理；若未提前导出备份或记下邀请码，云端历史成长记录可能无法再找回。强烈建议先导出备份或复制邀请码后再退出。'
+        : '退出后本机将不再同步该家庭的记录，稍后可重新创建家庭或输入邀请码加入其他家庭。',
+      confirmText: isLastMember ? '仍要退出' : '确认退出',
+      cancelText: isLastMember ? '先去备份' : '取消',
       confirmColor: '#E55B5B',
       success: async (res) => {
         if (!res.confirm) return;
@@ -453,7 +683,7 @@ Page({
           wx.hideLoading();
           this.resetFamilyState(true);
           wx.showToast({ title: '已退出当前家庭', icon: 'none' });
-          await this.loadFamily();
+          await this.loadFamily({ force: true });
         } catch (err) {
           wx.hideLoading();
           wx.showToast({ title: (err && err.message) || '退出失败', icon: 'none' });
@@ -462,16 +692,54 @@ Page({
     });
   },
 
-  async selectMyRole(e) {
+  openRoleModal() {
+    this.setData({
+      showRoleModal: true,
+      roleSaving: false,
+      roleForm: {
+        role: this.data.currentRole || '妈妈',
+        nickname: this.data.currentNickname || ''
+      }
+    });
+  },
+
+  closeRoleModal() {
+    if (this._roleUpdating) return;
+    this.setData({ showRoleModal: false });
+  },
+
+  onRoleModalPick(e) {
     const role = e.currentTarget.dataset.role;
-    if (role === this.data.currentRole) return;
+    if (!role) return;
+    this.setData({ 'roleForm.role': role });
+  },
+
+  onRoleNicknameInput(e) {
+    this.setData({ 'roleForm.nickname': e.detail.value });
+  },
+
+  async submitMyRole() {
+    if (this._roleUpdating) return;
+    const nextRole = (this.data.roleForm && this.data.roleForm.role) || this.data.currentRole || '妈妈';
+    const nextNickname = String((this.data.roleForm && this.data.roleForm.nickname) || '').trim().slice(0, 16);
+    const prevRole = this.data.currentRole;
+    const prevNickname = this.data.currentNickname || '';
+    if (nextRole === prevRole && nextNickname === prevNickname) {
+      this.setData({ showRoleModal: false });
+      return;
+    }
+
+    this._roleUpdating = true;
+    this.setData({ roleSaving: true });
     wx.showLoading({ title: '更新身份...' });
     try {
-      await storage.updateMemberRole(role);
+      await storage.updateMemberRole(nextRole, nextNickname);
       wx.hideLoading();
-      wx.showToast({ title: `已切换为${role}`, icon: 'success' });
-      await this.loadFamily();
-      if (['奶奶', '爷爷', '外婆', '外公'].includes(role) && !this.data.elderMode) {
+      this.setData({ showRoleModal: false });
+      const displayName = formatMemberDisplayName(nextRole, nextNickname);
+      wx.showToast({ title: `已更新为${displayName}`, icon: 'success' });
+      await this.loadFamily({ force: true });
+      if (nextRole !== prevRole && ['奶奶', '爷爷', '外婆', '外公'].includes(nextRole) && !this.data.elderMode) {
         wx.showModal({
           title: '开启长辈大字模式？',
           content: '开启后字体更大、按钮更易点，仅对您这部手机生效，不影响其他家人。',
@@ -490,27 +758,51 @@ Page({
       }
     } catch (err) {
       wx.hideLoading();
-      wx.showToast({ title: err.message || '切换失败', icon: 'none' });
+      wx.showToast({ title: (err && err.message) || '切换失败', icon: 'none' });
+    } finally {
+      this._roleUpdating = false;
+      this.setData({ roleSaving: false });
     }
   },
 
   openBabyEdit() {
     const b = this.data.baby || {};
+    const rawAvatar = String(b.avatar || '').trim();
+    const immediateAvatarUrl = !rawAvatar
+      ? ''
+      : isCloudFileId(rawAvatar)
+        ? this.data.avatarDisplayUrl || ''
+        : rawAvatar;
+
     this.setData({
       showBabyModal: true,
-      babyFormAvatarUrl: this.data.avatarDisplayUrl || b.avatar || '',
+      babyFormAvatarUrl: immediateAvatarUrl,
       babyForm: {
         name: b.name || '',
         gender: b.gender || 'boy',
-        birthDate: b.birthDate || '2025-05-01',
+        birthDate: b.birthDate || '',
         allergies: b.allergies || '',
-        avatar: b.avatar || '',
+        avatar: rawAvatar,
         bloodType: b.bloodType || '未知',
         birthWeightKg: b.birthWeightKg || '',
         birthHeightCm: b.birthHeightCm || '',
         medicalCardNo: b.medicalCardNo || ''
       }
     });
+
+    if (isCloudFileId(rawAvatar) && !immediateAvatarUrl && storage.resolveSingleFileUrl) {
+      const mSeq = (this._modalAvatarResolveSeq || 0) + 1;
+      this._modalAvatarResolveSeq = mSeq;
+      storage
+        .resolveSingleFileUrl(rawAvatar)
+        .then((url) => {
+          if (mSeq !== this._modalAvatarResolveSeq || !this.data.showBabyModal) return;
+          if (url && !isCloudFileId(url) && this.data.babyForm.avatar === rawAvatar) {
+            this.setData({ babyFormAvatarUrl: url });
+          }
+        })
+        .catch(() => {});
+    }
   },
 
   closeBabyEdit() {
@@ -551,7 +843,7 @@ Page({
       }
     }
     const oldBirthDate = (this.data.baby && this.data.baby.birthDate) || '';
-    const newBirthDate = f.birthDate || '';
+    const newBirthDate = String(f.birthDate || '').trim();
 
     wx.showLoading({ title: '保存中...' });
     try {
@@ -593,7 +885,7 @@ Page({
                 }
                 wx.hideLoading();
                 wx.showToast({ title: `已重算 ${updated} 项计划日期 ✓`, icon: 'success' });
-                await this.loadFamily();
+                await this.loadFamily({ force: true });
               } catch (err) {
                 wx.hideLoading();
                 wx.showToast({ title: '部分计划重算失败', icon: 'none' });
@@ -603,25 +895,32 @@ Page({
         }
       }
 
-      await this.loadFamily();
+      await this.loadFamily({ force: true });
     } catch (err) {
       wx.hideLoading();
-      wx.showToast({ title: err.message || '保存失败', icon: 'none' });
+      wx.showToast({ title: (err && err.message) || '保存失败', icon: 'none' });
     }
   },
 
   openJoinModal() {
     if (!this.data.isCloudMode) {
       wx.showModal({
-        title: '本地体验模式不支持加入家庭',
-        content: '请在 miniprogram/config.js 配置云开发环境 ID 并开启云同步后，再通过家庭邀请码加入家人工作台。',
+        title: '本机体验模式暂不支持加入家庭',
+        content: '当前处于本机体验模式，数据仅保存在本机。开启云端同步后，即可输入家庭邀请码与家人实时共享宝宝记录。',
         showCancel: false
       });
       return;
     }
+    const pendingCode =
+      app && app.globalData && app.globalData.pendingInviteCode
+        ? normalizeInviteCode(app.globalData.pendingInviteCode)
+        : '';
+    if (pendingCode && app && app.globalData) {
+      app.globalData.pendingInviteCode = '';
+    }
     this.setData({
       showJoinModal: true,
-      joinForm: { inviteCode: '', role: this.data.currentRole || '爸爸' }
+      joinForm: { inviteCode: pendingCode, role: this.data.currentRole || '爸爸' }
     });
   },
 
@@ -667,132 +966,70 @@ Page({
         inviteCode: normalizedCode,
         role: f.role
       });
+      if (app && app.globalData) {
+        app.globalData.pendingInviteCode = '';
+        app.globalData.autoOpenJoinModal = false;
+      }
+      this._resolvedAvatarSource = '';
+      this._hasRenderedFamily = false;
       wx.hideLoading();
-      this.setData({ showJoinModal: false });
+      this.setData({ showJoinModal: false, avatarDisplayUrl: '' });
       wx.showToast({ title: '已加入新家庭', icon: 'success' });
-      await this.loadFamily();
+      await this.loadFamily({ force: true });
     } catch (err) {
       wx.hideLoading();
-      wx.showToast({ title: err.message || '加入失败', icon: 'none' });
+      wx.showToast({ title: (err && err.message) || '加入失败', icon: 'none' });
     }
   },
 
+  generateHandoverText() {
+    return buildHandoverSummary({
+      baby: this.data.baby || {},
+      ageText: this.data.ageText || '',
+      allergySummaryText: this.data.allergySummaryText || '',
+      records: this._records || [],
+      plans: this._plans || [],
+      todos: this._todos || [],
+      activeSleep: this._family && this._family.activeSleep,
+      nowTs: Date.now()
+    });
+  },
+
   copyHandoverSummary() {
-    const b = this.data.baby || {};
-    const now = Date.now();
-    const records = (this._records || []).slice().sort((a, c) => c.recordTime - a.recordTime);
-    const plans = this._plans || [];
-    const todos = this._todos || [];
+    const text = this.generateHandoverText();
+    this.setData({
+      showHandoverModal: true,
+      handoverText: text
+    });
+  },
 
-    const latestHRec = records.find((r) => r.type === 'growth' && r.payload && Number(r.payload.heightCm) > 0);
-    const latestWRec = records.find((r) => r.type === 'growth' && r.payload && Number(r.payload.weightKg) > 0);
+  closeHandoverModal() {
+    this.setData({ showHandoverModal: false });
+  },
 
-    // 实时今日状态速览（奶、饭、觉、便、补剂、近24h发烧与用药）
-    const todayRecs = records.filter((r) => isSameDay(r.recordTime, now));
-    const lastMilk = records.find((r) => r.type === 'milk');
-    const lastDiet = records.find((r) => r.type === 'diet');
-    const todaySleeps = records.filter(
-      (r) => r.type === 'sleep' && isSameDay((r.payload && r.payload.endTime) || r.recordTime, now)
-    );
-    const todaySleepMin = todaySleeps.reduce((s, r) => s + (Number(r.payload && r.payload.durationMin) || 0), 0);
-    const lastSleep = records.find((r) => r.type === 'sleep');
-    const todayPoops = todayRecs.filter((r) => r.type === 'poop');
-    const todaySupps = todayRecs.filter((r) => r.type === 'supplement');
-    const recentHealth24h = records.filter((r) => r.type === 'health' && now - r.recordTime <= 24 * 3600000);
-    const activeSleep = this._family && this._family.activeSleep;
+  onHandoverInput(e) {
+    this.setData({ handoverText: e.detail.value });
+  },
 
-    const statusLines = [];
-    if (lastMilk && isSameDay(lastMilk.recordTime, now)) {
-      const mp = lastMilk.payload || {};
-      const mDetail = mp.side ? `母乳·${mp.side}` : mp.amountMl ? `${mp.amountMl}ml` : (mp.milkType || '喝奶');
-      statusLines.push(`- 喝奶：今日 ${todayRecs.filter((r) => r.type === 'milk').length} 次，最近 ${formatTime(lastMilk.recordTime)}（${mDetail}）`);
+  resetHandoverText() {
+    this.setData({ handoverText: this.generateHandoverText() });
+    wx.showToast({ title: '已按最新记录重新生成', icon: 'none' });
+  },
+
+  confirmCopyHandover() {
+    const text = String(this.data.handoverText || '').trim();
+    if (!text) {
+      wx.showToast({ title: '交接卡内容为空', icon: 'none' });
+      return;
     }
-    if (lastDiet && isSameDay(lastDiet.recordTime, now)) {
-      const dp = lastDiet.payload || {};
-      statusLines.push(`- 辅食：今日 ${todayRecs.filter((r) => r.type === 'diet').length} 顿，最近 ${formatTime(lastDiet.recordTime)} ${dp.mealType || ''}（${dp.dishName || dp.food || '已吃'}）`);
-    }
-    if (activeSleep && Number(activeSleep.startTime) > 0 && now - Number(activeSleep.startTime) < 24 * 3600000) {
-      statusLines.push(`- 睡眠：🌙 正在睡（${formatTime(activeSleep.startTime)} 入睡）`);
-    } else if (lastSleep) {
-      const sp = lastSleep.payload || {};
-      const wakeTs = Number(sp.endTime) || (lastSleep.recordTime + (Number(sp.durationMin) || 0) * 60000);
-      statusLines.push(`- 睡眠：今日累计 ${todaySleepMin > 0 ? formatDurationMin(todaySleepMin) : '暂无'}，最近醒来 ${formatTime(wakeTs)}（${formatRelativeDuration(wakeTs, now).text}）`);
-    }
-    statusLines.push(
-      todayPoops.length > 0
-        ? `- 排便：今日 ${todayPoops.length} 次（最近 ${formatTime(todayPoops[0].recordTime)} ${(todayPoops[0].payload && todayPoops[0].payload.consistency) || ''}）`
-        : '- 排便：今日暂无排便'
-    );
-    if (todaySupps.length > 0) {
-      const suppNames = Array.from(new Set(todaySupps.map((r) => r.payload && r.payload.name).filter(Boolean)));
-      statusLines.push(`- 今日补剂已吃：${suppNames.join('、')}`);
-    }
-    const maxTempRec = recentHealth24h
-      .filter((r) => r.payload && Number(r.payload.temperature) > 0)
-      .sort((a, c) => Number(c.payload.temperature) - Number(a.payload.temperature))[0];
-    const lastMedRec = recentHealth24h.find((r) => r.payload && r.payload.medicine);
-    if (maxTempRec || lastMedRec) {
-      const hParts = [];
-      if (maxTempRec) hParts.push(`近24h最高 ${Number(maxTempRec.payload.temperature).toFixed(1)}℃（${formatTime(maxTempRec.recordTime)}）`);
-      if (lastMedRec) {
-        const mp = lastMedRec.payload || {};
-        hParts.push(`上次用药：${mp.medicine}${mp.dosage ? ' ' + mp.dosage : ''}（${formatTime(lastMedRec.recordTime)}，${formatRelativeDuration(lastMedRec.recordTime, now).text}）`);
-        if (Number(mp.nextRemindAt) > now) {
-          hParts.push(`下次提醒 ${formatTime(mp.nextRemindAt)}`);
-        }
-      }
-      statusLines.push(`- 🩺 健康关注：${hParts.join('；')}`);
-    }
-
-    const upcomingPlans = plans
-      .filter((p) => p.status !== 'done')
-      .map((p) => ({ ...p, cd: getPlanCountdown(p.dueDate, p.status, now) }))
-      .sort((a, c) => a.cd.daysDiff - c.cd.daysDiff)
-      .slice(0, 2);
-
-    const pendingTodos = todos.filter((t) => !t.done).slice(0, 4);
-
-    const lines = [
-      `【${b.name || '宝宝'} · 家庭带娃交接卡（${formatDate(now)} ${formatTime(now)}）】`,
-      `基本信息：${b.gender === 'girl' ? '女宝' : '男宝'} · ${this.data.ageText || '未设月龄'}${b.birthDate ? '（' + b.birthDate + '）' : ''}`,
-      b.bloodType ? `血型：${b.bloodType}` : '',
-      b.medicalCardNo ? `医保/接种证号：${b.medicalCardNo}` : '',
-      `⚠️ 过敏与忌口：${this.data.allergySummaryText || b.allergies || '暂无记录'}`
-    ].filter(Boolean);
-
-    const gParts = [];
-    if (latestHRec) gParts.push(`身高 ${latestHRec.payload.heightCm}cm`);
-    if (latestWRec) gParts.push(`体重 ${latestWRec.payload.weightKg}kg`);
-    if (gParts.length > 0) {
-      lines.push(`最近体格：${gParts.join(' · ')}`);
-    }
-
-    if (statusLines.length > 0) {
-      lines.push('');
-      lines.push('【今日状态速览】');
-      statusLines.forEach((l) => lines.push(l));
-    }
-
-    if (upcomingPlans.length > 0) {
-      lines.push('');
-      lines.push('【近期疫苗 / 儿保】');
-      upcomingPlans.forEach((p) => {
-        lines.push(`- ${p.title}：${p.dueDate}（${p.cd.text}）`);
-      });
-    }
-
-    if (pendingTodos.length > 0) {
-      lines.push('');
-      lines.push('【待办事项】');
-      pendingTodos.forEach((t) => {
-        lines.push(`- ${t.title}${t.note ? '（' + t.note + '）' : ''}`);
-      });
-    }
-
     wx.setClipboardData({
-      data: lines.join('\n'),
+      data: text,
       success: () => {
-        wx.showToast({ title: '已复制带娃交接卡（含今日实时状态）', icon: 'none' });
+        this.setData({ showHandoverModal: false });
+        wx.showToast({ title: '已复制带娃交接卡，可直接发微信', icon: 'none' });
+      },
+      fail: () => {
+        wx.showToast({ title: '复制失败，请稍后重试', icon: 'none' });
       }
     });
   },
@@ -809,14 +1046,17 @@ Page({
           success: () => {
             wx.showModal({
               title: '导出成功',
-              content: '全家记录（JSON 格式）已复制到手机剪贴板，可粘贴到微信收藏或备忘录保存；换机时可点「导入恢复」还原。',
+              content: '全家成长记录备份已复制到手机剪贴板，可粘贴到微信收藏或备忘录保存；换机时可点「导入恢复」还原。',
               showCancel: false
             });
+          },
+          fail: () => {
+            wx.showToast({ title: '复制到剪贴板失败，请重试或选择发送文件', icon: 'none' });
           }
         });
       };
 
-      // 优先写成本地 .json 文件并通过微信转发到文件传输助手（突破大记录剪贴板截断限制）
+      // 优先写成本地备份文件并通过微信转发到文件传输助手（突破大记录剪贴板截断限制）
       if (
         typeof wx.getFileSystemManager === 'function' &&
         typeof wx.shareFileMessage === 'function' &&
@@ -828,13 +1068,20 @@ Page({
         try {
           wx.getFileSystemManager().writeFileSync(filePath, jsonStr, 'utf8');
           wx.showActionSheet({
-            itemList: ['发送 .json 文件到微信（推荐，不限大小）', '复制 JSON 文本到剪贴板'],
+            itemList: ['发送备份文件到微信（推荐，不限大小）', '复制备份文本到剪贴板'],
             success: (res) => {
               if (res.tapIndex === 0) {
                 wx.shareFileMessage({
                   filePath,
                   fileName,
-                  fail: () => copyFallback()
+                  fail: (err) => {
+                    const msg = String((err && err.errMsg) || '');
+                    if (/cancel/i.test(msg)) {
+                      wx.showToast({ title: '已取消发送', icon: 'none' });
+                      return;
+                    }
+                    copyFallback();
+                  }
                 });
               } else {
                 copyFallback();
@@ -847,7 +1094,7 @@ Page({
       copyFallback();
     } catch (err) {
       wx.hideLoading();
-      wx.showToast({ title: err.message || '导出失败', icon: 'none' });
+      wx.showToast({ title: (err && err.message) || '导出失败', icon: 'none' });
     }
   },
 
@@ -919,7 +1166,7 @@ Page({
           wx.hideLoading();
           this._importedFileData = null;
           this.setData({ importFileName: '', importFileSummary: '' });
-          wx.showToast({ title: '文件读取或 JSON 解析失败，请确认文件完整', icon: 'none' });
+          wx.showToast({ title: '备份文件读取失败或格式损坏，请确认文件完整', icon: 'none' });
         }
       },
       fail: (err) => {
@@ -950,6 +1197,9 @@ Page({
           importFileSummary: ''
         });
         wx.showToast({ title: '已读取剪贴板内容', icon: 'none' });
+      },
+      fail: () => {
+        wx.showToast({ title: '读取剪贴板失败', icon: 'none' });
       }
     });
   },
@@ -959,12 +1209,12 @@ Page({
     if (!parsed) {
       const raw = String(this.data.importJsonText || '').replace(/^\uFEFF/, '').trim();
       if (!raw) {
-        return wx.showToast({ title: '请先选择 .json 文件或粘贴备份内容', icon: 'none' });
+        return wx.showToast({ title: '请先选择备份文件或粘贴备份文本', icon: 'none' });
       }
       try {
         parsed = JSON.parse(raw);
       } catch (e) {
-        return wx.showToast({ title: 'JSON 格式不正确，请检查是否粘贴完整', icon: 'none' });
+        return wx.showToast({ title: '备份文本格式不正确，请检查是否复制完整', icon: 'none' });
       }
     }
     if (!parsed || typeof parsed !== 'object') {
@@ -1023,7 +1273,7 @@ Page({
           : `已还原 ${recAdded} 条成长记录、${planAdded} 项疫苗/儿保计划、${todoAdded} 条家庭待办。`,
         showCancel: false
       });
-      await this.loadFamily();
+      await this.loadFamily({ force: true });
     } catch (err) {
       wx.hideLoading();
       wx.showModal({
@@ -1042,7 +1292,7 @@ Page({
         if (res.confirm) {
           storage.resetLocalDemo();
           wx.showToast({ title: '已恢复演示数据', icon: 'success' });
-          this.loadFamily();
+          this.loadFamily({ force: true });
         }
       }
     });

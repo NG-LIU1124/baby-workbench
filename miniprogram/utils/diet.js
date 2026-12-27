@@ -28,7 +28,7 @@ const NEW_LEVEL_POINTS = [
 ];
 
 const NEGATIVE_ALLERGY_RE =
-  /^(?:无|无异常|暂无|暂无异常|正常|无过敏|没过敏|没有过敏|没异常|没有异常|未见异常|未过敏|一切正常|良好|无不适|无反应|无不良反应|不过敏|安全|ok|none|no)[。！!.\s]*$/i;
+  /^(?:无|无异常|暂无|暂无异常|正常|无过敏|无已知过敏|无过敏史|无忌口|暂无忌口|无已知忌口|没过敏|没有过敏|没有|没异常|没有异常|未见异常|未过敏|一切正常|良好|无不适|无反应|无不良反应|不过敏|安全|ok|none|no)[。！!.\s]*$/i;
 
 function isNegativeAllergyNote(note) {
   const s = String(note || '').trim();
@@ -334,7 +334,7 @@ function buildAllergySummary(records, babyAllergies, nowTs) {
 
   // 合并宝宝档案里的已知过敏/忌口
   const profileStr = String(babyAllergies || '').trim();
-  if (profileStr && !/^(无|暂无|无已知过敏)$/.test(profileStr)) {
+  if (profileStr && isRealAllergyNote(profileStr)) {
     profileStr
       .split(/[、,，;；/]+/)
       .map((s) => s.trim())
@@ -342,7 +342,7 @@ function buildAllergySummary(records, babyAllergies, nowTs) {
       .forEach((seg) => {
         const noteMatch = seg.match(/[（(]([^）)]+)[）)]/);
         const cleanName = seg.replace(/[（(][^）)]+[）)]/g, '').trim();
-        if (cleanName) {
+        if (cleanName && isRealAllergyNote(cleanName)) {
           upsert(cleanName, 0, (noteMatch && noteMatch[1]) || '档案已知过敏/忌口', 'profile', '');
         }
       });

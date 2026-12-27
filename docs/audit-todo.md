@@ -48,49 +48,49 @@
 
 ## P1（核心体验）
 
-- [ ] **7. 成员移除与邀请码重置缺少权限校验，且最后一位成员退出无数据失联预警**
+- [x] **7. 成员移除与邀请码重置缺少权限校验，且最后一位成员退出无数据失联预警**
   - **文件路径**：`cloudfunctions/familyApi/index.js`、`miniprogram/pages/family/family.js`、`miniprogram/pages/family/family.wxml`
   - **大致位置**：`familyApi/index.js` L429-L463；`family.js` L394-L438；`family.wxml` L116-L120
   - **问题**：云端未校验 `family.createdBy === OPENID`，任何已加入成员（如阿姨或误触的长辈）都能移出创建者或重置邀请码；家庭仅剩 1 人时点「退出当前家庭」也无强预警，未提前备份或记下邀请码将永久失去云端数据入口。
   - **建议改法**：服务端校验仅创建者可移除他人与重置邀请码，页面隐藏非创建者的「移出/重置」入口并标注「创建者」徽章；当 `members.length <= 1` 时退出弹窗改为强风险提示，建议先导出备份或复制邀请码。
 
-- [ ] **8. 邀请码分享在本地模式误导用户，已加入家庭的家人点微信邀请卡片无响应**
+- [x] **8. 邀请码分享在本地模式误导用户，已加入家庭的家人点微信邀请卡片无响应**
   - **文件路径**：`miniprogram/pages/family/family.js`、`miniprogram/pages/family/family.wxml`（关联 `miniprogram/pages/home/home.js`）
   - **大致位置**：`family.js` L125-L134、L581-L596；`family.wxml` L72-L91；`home.js` L323-L332
   - **问题**：① 本地演示模式仍高亮展示样例邀请码和「复制/微信分享」按钮，发给家人后无法加入；② 云端已加入家庭的家人点开邀请卡片进首页后，`pendingInviteCode` 仅填进隐藏的引导表单，既不弹窗询问是否切换家庭，切到家庭页点「加入其他家庭」也未自动回填该邀请码。
   - **建议改法**：本地模式弱化/禁用邀请分享并提示开启云同步；云模式下首页收到不同于当前家庭的 `inviteCode` 时直接弹窗引导切换，同时在 `family.js` 的 `openJoinModal` 自动回填并消费 `app.globalData.pendingInviteCode`。
 
-- [ ] **9. 每次 `onShow` 全量拉取 4 个云接口，首屏闪现「小团子」占位数据且无加载/离线提示**
+- [x] **9. 每次 `onShow` 全量拉取 4 个云接口，首屏闪现「小团子」占位数据且无加载/离线提示**
   - **文件路径**：`miniprogram/pages/family/family.js`、`miniprogram/pages/family/family.wxml`
   - **大致位置**：`family.js` L64-L93、L110-L123、L176-L276；`family.wxml` L3-L16
   - **问题**：初始 `data` 写死 `hasFamily: true` 和 `baby.name: '小团子'`，云端未建家庭的新用户会先看到完整「小团子」卡片闪现再切空状态；每次回家庭页都无节流拉取最多 2,000 条记录，缺少请求序号 `_loadSeq` 防并发覆盖，离线快照时也无状态提示。
   - **建议改法**：云端初始化优先用 `storage.getHomeSnapshot()` 做 SWR 渲染（无快照时显示轻量骨架屏而非写死样例名）；参考 `home.js` 增加 `_loadSeq`、变更时间戳缓存复用以及离线只读提示条。
 
-- [ ] **10. 「一键复制带娃交接卡」无预览确认，且缺少今日总奶量、饮水、排尿等交接关键项**
+- [x] **10. 「一键复制带娃交接卡」无预览确认，且缺少今日总奶量、饮水、排尿等交接关键项**
   - **文件路径**：`miniprogram/pages/family/family.js`
   - **大致位置**：L641-L754
   - **问题**：点击后直接写入剪贴板并仅弹短 Toast，用户看不到实际复制内容；喝奶只写次数和最近一顿，缺今日累计总奶量与距今间隔（当天未喝奶时整行消失）；缺少饮水、水果和排尿（生病照护极关键）；待办未优先置顶 `urgent` 项且超过 4 条静默截断。
   - **建议改法**：改为弹出「交接卡预览弹窗」（支持微调后一键复制）；补充今日总奶量与距上次喝奶时长、今日饮水与排尿摘要，并按紧急度排序待办、注明剩余条数。
 
-- [ ] **11. 身份切换标签平铺无防误触保护与并发锁，无法区分同角色成员**
+- [x] **11. 身份切换标签平铺无防误触保护与并发锁，无法区分同角色成员**
   - **文件路径**：`miniprogram/pages/family/family.wxml`、`miniprogram/pages/family/family.js`
   - **大致位置**：`family.wxml` L93-L104；`family.js` L440-L476
   - **问题**：7 个身份芯片暴露在主页面中部，上下滑屏极易误点直接改云端身份并弹长辈模式询问；连续点击会并发触发多次更新请求导致结果错乱；家里有两位阿姨或需要更具体称呼时无法区分。
   - **建议改法**：将身份切换收敛为单行入口（如「我的身份：妈妈 · 切换 ›」弹出选择面板）或点击后二次确认，并加防重入锁；后续可支持自定义备注称呼。
 
-- [ ] **12. 界面暴露开发者术语、云端导入主按钮文案矛盾，且取消文件转发会误覆盖剪贴板**
+- [x] **12. 界面暴露开发者术语、云端导入主按钮文案矛盾，且取消文件转发会误覆盖剪贴板**
   - **文件路径**：`miniprogram/pages/family/family.wxml`、`miniprogram/pages/family/family.js`
   - **大致位置**：`family.wxml` L151-L168、L284-L295；`family.js` L584-L590、L779-L826
   - **问题**：① 面向普通家长直接显示「在 `miniprogram/config.js` 填入云环境 ID」「JSON」等开发术语；② 云模式导入弹窗强调「安全合并、不覆盖」，但底部主按钮仍写「确认还原备份」令人担忧覆盖数据；③ 导出选择发微信文件时，用户主动点取消会触发 `fail: () => copyFallback()` 强行覆盖剪贴板并弹「导出成功」，且 `setClipboardData` 缺少失败提示。
   - **建议改法**：替换为通俗提示文案；云模式导入按钮改为「确认合并导入」；`shareFileMessage` 的 `fail` 先判断 `!/cancel/i.test(err && err.errMsg)` 再回退剪贴板，并为 `setClipboardData` 补上 `fail` 提示。
 
-- [ ] **13. 过敏填「无/暂无」仍触发顶部红框警示；未设生日时点编辑会悄悄填入 `2025-05-01`**
+- [x] **13. 过敏填「无/暂无」仍触发顶部红框警示；未设生日时点编辑会悄悄填入 `2025-05-01`**
   - **文件路径**：`miniprogram/pages/family/family.js`、`miniprogram/pages/family/family.wxml`
   - **大致位置**：`family.js` L270、L483；`family.wxml` L41-L45、L222-L226
   - **问题**：① `buildAllergySummary` 已忽略「无/暂无/无已知过敏」，但 `family.js` L270 又回退拼接 `|| baby.allergies`，导致填了「无」却在首屏挂出醒目红色过敏警报；② 宝宝未设出生日期时，`openBabyEdit` 默认写入 `'2025-05-01'`，用户只改其他信息点保存就会误存错误生日。
   - **建议改法**：过敏条直接以 `allergySum.summaryNamesText` 为准（过滤无意义占位词）；`babyForm.birthDate` 保留真实空值，未填时显示「请选择出生日期」占位，不隐式写入硬编码日期。
 
-- [ ] **14. 云端宝宝头像加载闪烁/切换家庭残影、裂图无兜底，且无法清除已上传头像**
+- [x] **14. 云端宝宝头像加载闪烁/切换家庭残影、裂图无兜底，且无法清除已上传头像**
   - **文件路径**：`miniprogram/pages/family/family.wxml`、`miniprogram/pages/family/family.js`
   - **大致位置**：`family.wxml` L18-L22、L199-L207；`family.js` L247-L255、L300-L361
   - **问题**：切换家庭或首次加载时，在 `resolveSingleFileUrl` 完成前 `<image>` 会短暂显示旧家庭头像或直接渲染 `cloud://`（非上传成员会因云存储权限裂图），且缺 `binderror` 回退；传错头像后无法清除恢复默认；`chooseAvatarImage` 异常时存在重复调用 `wx.hideLoading()` 的问题。

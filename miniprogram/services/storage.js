@@ -1177,7 +1177,7 @@ async function joinFamily({ inviteCode, role }) {
     }
     return ctx;
   }
-  throw new Error('当前为本地演示模式，请先在 config.js 填入云环境 ID 开启云同步后再加入家庭');
+  throw new Error('当前为本机体验模式，暂不支持通过邀请码加入云端家庭');
 }
 
 async function updateBaby(baby) {
@@ -1192,16 +1192,23 @@ async function updateBaby(baby) {
   return { family: db.family, member: db.member, members: db.members };
 }
 
-async function updateMemberRole(role) {
+async function updateMemberRole(role, nickname) {
+  const hasNickname = nickname !== undefined;
+  const cleanNickname = hasNickname ? String(nickname || '').trim().slice(0, 16) : undefined;
   if (isCloudMode()) {
-    const ctx = await callCloud('updateMemberRole', { role });
+    const payload = hasNickname ? { role, nickname: cleanNickname } : { role };
+    const ctx = await callCloud('updateMemberRole', payload);
     if (ctx && ctx.family) writeCloudSnapshotPatch({ ctx });
     return ctx;
   }
   const db = readLocalDb();
   db.member.role = role;
+  if (hasNickname) db.member.nickname = cleanNickname;
   const self = db.members.find((m) => m._id === db.member._id);
-  if (self) self.role = role;
+  if (self) {
+    self.role = role;
+    if (hasNickname) self.nickname = cleanNickname;
+  }
   writeLocalDb(db);
   return { family: db.family, member: db.member, members: db.members };
 }

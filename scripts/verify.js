@@ -71,7 +71,7 @@ function checkWxmlHandlers() {
 
   let totalHandlers = 0;
   const missingList = [];
-  const re = /\b(?:bind|catch)(?:tap|input|change|changing|blur|longpress|touchmove)="([^"]+)"/g;
+  const re = /\b(?:bind|catch)(?:tap|input|change|changing|blur|longpress|touchmove|error)="([^"]+)"/g;
 
   for (const t of targets) {
     if (!fs.existsSync(t.wxml) || !fs.existsSync(t.js)) continue;
@@ -377,6 +377,75 @@ function checkCoreUtils() {
     150
   );
   assert.strictEqual(smallBatches.length, 1, '小备份应合并为单次请求');
+
+  // 家庭页 P1 核心回归：创建者标识与备注称呼、过敏“无/暂无”过滤、带娃交接卡摘要、云端权限与生日不隐式填默认值
+  const { formatMemberDisplayName } = require('../miniprogram/utils/analytics');
+  assert.strictEqual(formatMemberDisplayName('阿姨', '王阿姨'), '王阿姨');
+  assert.strictEqual(formatMemberDisplayName('阿姨', '白班'), '阿姨（白班）');
+  const creatorStats = computeMemberRecordStats(
+    [
+      { _id: 'm1', openId: 'oid_owner', role: '妈妈', nickname: '' },
+      { _id: 'm2', openId: 'oid_a1', role: '阿姨', nickname: '王阿姨' },
+      { _id: 'm3', openId: 'oid_a2', role: '阿姨', nickname: '白班' }
+    ],
+    [],
+    { selfId: 'm1', currentRole: '妈妈', creatorOpenId: 'oid_owner', isCloudMode: true, nowTs: nowForStats }
+  );
+  assert.strictEqual(creatorStats[0].isCreator, true, '创建者应标记 isCreator=true');
+  assert.strictEqual(creatorStats[1].isCreator, false);
+  assert.strictEqual(creatorStats[1].displayName, '王阿姨');
+  assert.strictEqual(creatorStats[2].displayName, '阿姨（白班）');
+
+  for (const neg of ['无', '暂无', '无已知过敏', '无忌口', '没有']) {
+    const res = buildAllergySummary([], neg);
+    assert.strictEqual(res.totalCount, 0, `过敏占位词 "${neg}" 不应触发警示`);
+    assert.strictEqual(res.summaryNamesText, '');
+  }
+  assert.strictEqual(buildAllergySummary([], '芒果、无').summaryNamesText, '芒果');
+
+  const { buildHandoverSummary } = require('../miniprogram/utils/handover');
+  const handoverNow = new Date(2026, 4, 10, 15, 0, 0).getTime();
+  const handoverText = buildHandoverSummary({
+    baby: { name: '小核桃', gender: 'boy', birthDate: '2025-05-01' },
+    ageText: '1岁9天',
+    allergySummaryText: '',
+    records: [
+      { type: 'milk', recordTime: handoverNow - 3600000, payload: { amountMl: 180, milkType: '配方奶' } },
+      { type: 'milk', recordTime: handoverNow - 4 * 3600000, payload: { amountMl: 150, milkType: '配方奶' } },
+      { type: 'water', recordTime: handoverNow - 1800000, payload: { amountMl: 60 } },
+      { type: 'fruit', recordTime: handoverNow - 5400000, payload: { fruitName: '蓝莓' } },
+      { type: 'urine', recordTime: handoverNow - 2400000, payload: { volume: '偏少', color: '深黄/茶色' } }
+    ],
+    plans: [],
+    todos: [
+      { title: '普通买纸尿裤', done: false, urgent: false, createdAt: handoverNow - 1000 },
+      { title: '普通洗围兜', done: false, urgent: false, createdAt: handoverNow - 2000 },
+      { title: '普通剪指甲', done: false, urgent: false, createdAt: handoverNow - 3000 },
+      { title: '普通晒被子', done: false, urgent: false, createdAt: handoverNow - 4000 },
+      { title: '紧急取体检报告', done: false, urgent: true, createdAt: handoverNow - 9000 }
+    ],
+    nowTs: handoverNow
+  });
+  assert(handoverText.includes('累计 330ml'), '交接卡应包含今日累计总奶量');
+  assert(handoverText.includes('饮水：今日 1 次（共 60ml）'), '交接卡应包含今日饮水');
+  assert(handoverText.includes('水果：今日 1 次（蓝莓）'), '交接卡应包含今日水果');
+  assert(handoverText.includes('排尿：今日 1 次') && handoverText.includes('异常 1 次'), '交接卡应包含今日排尿及异常提醒');
+  assert(handoverText.includes('- [紧急] 紧急取体检报告'), '交接卡应将紧急待办置顶');
+  assert(handoverText.includes('另有 1 条待办'), '交接卡超 4 条待办应提示剩余条数');
+  assert(handoverText.includes('过敏与忌口：暂无记录'));
+  const emptyMilkHandover = buildHandoverSummary({
+    baby: { name: '小核桃' },
+    records: [],
+    plans: [],
+    todos: [],
+    nowTs: handoverNow
+  });
+  assert(emptyMilkHandover.includes('- 喝奶：今日暂无记录'), '当日无喝奶时交接卡仍应显式展示喝奶行');
+
+  const familyApiSrc = fs.readFileSync(path.join(ROOT, 'cloudfunctions/familyApi/index.js'), 'utf8');
+  assert(familyApiSrc.includes('仅家庭创建者可移出成员'), '云函数 removeMember 应校验创建者权限');
+  assert(familyApiSrc.includes('仅家庭创建者可重置邀请码'), '云函数 regenerateInviteCode 应校验创建者权限');
+  assert(!/updateBaby[\s\S]{0,600}2025-05-01/.test(familyApiSrc), '云函数 updateBaby 不应硬编码 2025-05-01');
 
   // Open-Meteo 署名与防误提交敏感校验逻辑回归检查
   const weatherSrc = fs.readFileSync(path.join(ROOT, 'miniprogram/utils/weather.js'), 'utf8');

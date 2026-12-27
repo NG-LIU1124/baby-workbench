@@ -561,6 +561,9 @@ Page({
     ) {
       if (isCloud) {
         this.syncRemoteActiveSleep();
+        if (app.globalData && app.globalData.family) {
+          this.checkPendingInviteCode({ family: app.globalData.family });
+        }
       }
       return;
     }
@@ -596,6 +599,7 @@ Page({
         loadStartedAt,
         isOfflineSnapshot: fromSnapshot
       });
+      this.checkPendingInviteCode(ctx);
       this.loadTodayWeather(ctx.family.baby).catch(() => {});
     } catch (err) {
       if (seq !== this._loadSeq) return;
@@ -607,6 +611,45 @@ Page({
         icon: 'none'
       });
     }
+  },
+
+  checkPendingInviteCode(ctx) {
+    const rawPending = (app && app.globalData && app.globalData.pendingInviteCode) || '';
+    const pendingCode = normalizeInviteCode(rawPending);
+    if (!pendingCode) return;
+    if (!storage.isCloudMode()) {
+      app.globalData.pendingInviteCode = '';
+      return;
+    }
+    const family = ctx && ctx.family;
+    if (!family) return;
+    const currentCode = normalizeInviteCode(family.inviteCode || '');
+    if (currentCode && pendingCode === currentCode) {
+      app.globalData.pendingInviteCode = '';
+      this._promptedInviteCode = '';
+      wx.showToast({ title: '您已加入当前家庭啦', icon: 'none' });
+      return;
+    }
+    if (this._promptedInviteCode === pendingCode) return;
+    this._promptedInviteCode = pendingCode;
+    const curBabyName = (family.baby && family.baby.name) || '当前宝宝';
+    wx.showModal({
+      title: '收到新的家庭邀请',
+      content: `检测到家庭邀请码 ${pendingCode}。您当前已加入「${curBabyName}」的家庭，是否前往加入新家庭？`,
+      confirmText: '去加入',
+      cancelText: '暂不切换',
+      confirmColor: '#F28C5A',
+      success: (res) => {
+        if (res.confirm) {
+          app.globalData.pendingInviteCode = pendingCode;
+          app.globalData.autoOpenJoinModal = true;
+          wx.switchTab({ url: '/pages/family/family' });
+        } else {
+          app.globalData.pendingInviteCode = '';
+          this._promptedInviteCode = '';
+        }
+      }
+    });
   },
 
   applyWorkbenchData(ctx, records, plans, todos, meta) {
@@ -1305,6 +1348,10 @@ Page({
           return wx.showToast({ title: '邀请码格式有误，请核对后重试', icon: 'none' });
         }
         await storage.joinFamily({ inviteCode: normalizedCode, role: f.role });
+        if (app && app.globalData) {
+          app.globalData.pendingInviteCode = '';
+          app.globalData.autoOpenJoinModal = false;
+        }
       }
       wx.hideLoading();
       this.loadWorkbench();
