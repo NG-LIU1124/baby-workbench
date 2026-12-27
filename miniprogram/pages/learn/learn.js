@@ -3,17 +3,12 @@ const storage = require('../../services/storage');
 const { formatDate, formatTime, isSameDay, calcBabyAge, parseDateTimeInputs } = require('../../utils/date');
 const {
   normalizeMastery,
-  buildEarlyEdSchedule,
-  buildSssSchedule,
-  buildPhraseSchedule,
+  buildReviewOverview,
   buildPeriodReview
 } = require('../../utils/learningPlan');
 const sssTracker = require('../../utils/sssAudioTracker');
 
 const app = getApp();
-const MILESTONE_KEY = 'mm_milestone_achieved_v1';
-const MASTERY_KEY = 'mm_learning_mastery_v1';
-const ENGLISH_GOAL_KEY = 'mm_english_daily_goal_v1';
 const GOAL_OPTIONS = [10, 15, 20, 30, 45, 60];
 const VALID_TABS = ['early_ed', 'reading', 'english'];
 const WEEKDAY_LABELS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
@@ -272,14 +267,12 @@ Page({
       masteredPhrases: [],
       newWordsInPeriod: [],
       reinforcingList: [],
-      needsList: [],
-      shareText: ''
+      needsList: []
     },
 
     // 1. 早教互动
     selectedDomain: '',
     showAllEarly: false,
-    earlyOffset: 0,
     earlyEdDomains: config.EARLY_ED_DOMAINS,
     earlyEdReactions: config.EARLY_ED_REACTIONS,
     earlyStats: {
@@ -293,9 +286,7 @@ Page({
       domainCounts: []
     },
     earlyTrend: { bars: [], goalPct: 0, goalLabel: '' },
-    stageLabel: '',
     stageAchievedCount: 0,
-    todayEarlyPlan: [],
     earlyTotalCount: 0,
     earlyGroups: [],
 
@@ -311,19 +302,17 @@ Page({
     },
     readingTrend: { bars: [], goalPct: 0, goalLabel: '' },
     bookAtlas: [],
+    quickReadingBooks: [],
     recentBookSuggestions: [],
     readingTotalCount: 0,
     readingGroups: [],
 
     // 3. 英语启蒙
     dailyGoalMin: config.ENGLISH_DAILY_GOAL_MIN || 20,
-    goalOptions: GOAL_OPTIONS,
     showAllEnglish: false,
     bgPlayback: { isPlaying: false, songId: '', songTitle: '', title: '', zhTitle: '', todayText: '00:00' },
     selectedWordKey: '',
     selectedWordLabel: '',
-    sssOffset: 0,
-    phraseOffset: 0,
     englishModes: config.ENGLISH_MODES,
     englishStats: {
       todayMin: 0,
@@ -336,8 +325,6 @@ Page({
     englishTrend: { bars: [], goalPct: 0, goalLabel: '' },
     spokenWordEntries: [],
     wordEditMode: false,
-    todaySssSongs: [],
-    todayPhrases: [],
     englishTotalCount: 0,
     englishGroups: [],
 
@@ -424,8 +411,8 @@ Page({
   onOpenBgAudioPlayer() {
     const sid = (this.data.bgPlayback && this.data.bgPlayback.songId) || '';
     const url = sid
-      ? `/pages/knowledge/knowledge?tab=english&songId=${encodeURIComponent(sid)}`
-      : '/pages/knowledge/knowledge?tab=english';
+      ? `/pages/knowledge/knowledge?tab=english&single=1&songId=${encodeURIComponent(sid)}`
+      : '/pages/knowledge/knowledge?tab=english&single=1';
     wx.navigateTo({ url });
   },
 
@@ -588,10 +575,12 @@ Page({
 
       if (app.globalData.pendingEditRecordId) {
         const editId = app.globalData.pendingEditRecordId;
+        app.globalData.pendingEditRecordId = null;
         const matched = this._allRecords.find((r) => r._id === editId);
         if (matched) {
-          app.globalData.pendingEditRecordId = null;
           this.openEditModal({ currentTarget: { dataset: { id: editId } } });
+        } else {
+          wx.showToast({ title: '该记录已不存在', icon: 'none' });
         }
       }
     } catch (err) {
@@ -607,7 +596,10 @@ Page({
     this.processEarlyEd();
     this.processReading();
     this.processEnglish();
-    this.processPeriodReview();
+    this.updateReviewOverview();
+    if (this.data.showModal === 'review') {
+      this.processPeriodReview();
+    }
     this.updateWeekOverview();
   },
 
@@ -679,12 +671,6 @@ Page({
     });
   },
 
-  openDayHistory(e) {
-    const date = e.currentTarget.dataset.date;
-    if (!date) return;
-    wx.navigateTo({ url: `/pages/history/history?date=${date}` });
-  },
-
   loadMore(e) {
     const tab = e.currentTarget.dataset.tab;
     if (!tab) return;
@@ -742,6 +728,25 @@ Page({
   },
 
   // ================= 7日 / 15日 阶段复盘 =================
+  updateReviewOverview() {
+    const overview = buildReviewOverview({
+      days: this.data.reviewDays,
+      totalMonths: getEffectiveMonths(this._totalMonths),
+      records: this._allRecords || [],
+      mastery: this._mastery || loadMasteryState(),
+      nowTs: Date.now()
+    });
+    this.setData({
+      stageAchievedCount: overview.stageAchievedCount,
+      'periodReview.periodDays': overview.periodDays,
+      'periodReview.cycleDays': overview.cycleDays,
+      'periodReview.daysSinceReview': overview.daysSinceReview,
+      'periodReview.lastReviewDateText': overview.lastReviewDateText,
+      'periodReview.reviewDue': overview.reviewDue,
+      'periodReview.totalMasteredCount': overview.totalMasteredCount
+    });
+  },
+
   processPeriodReview() {
     const review = buildPeriodReview({
       days: this.data.reviewDays,
@@ -752,13 +757,16 @@ Page({
       mastery: this._mastery || loadMasteryState(),
       spokenWordEntries: this.data.spokenWordEntries || [],
       bookAtlas: this.data.bookAtlas || [],
-      nowTs: Date.now()
+      nowTs: Date.now(),
+      includeShareText: false
     });
-    this.setData({ periodReview: review });
+    const { shareText, ...viewReview } = review;
+    this.setData({ periodReview: viewReview });
   },
 
   openReviewModal() {
     const savedCycle = (this._mastery && this._mastery.reviewCycleDays) || 7;
+    this._formSnapshot = '';
     this.setData({ reviewDays: savedCycle, showModal: 'review' }, () => {
       this.processPeriodReview();
     });
@@ -779,8 +787,9 @@ Page({
     mastery.reviewCycleDays = this.data.reviewDays;
     this._mastery = mastery;
     saveMasteryState(mastery);
-    this.processPeriodReview();
-    this.setData({ showModal: '' });
+    this.updateReviewOverview();
+    this.updateWeekOverview();
+    this.forceCloseModal();
     wx.showToast({
       title: `复盘完成！${this.data.reviewDays}天后再次提醒 ✨`,
       icon: 'none'
@@ -788,8 +797,19 @@ Page({
   },
 
   copyWeekSummary() {
-    this.processPeriodReview();
-    const text = (this.data.periodReview && this.data.periodReview.shareText) || '';
+    const review = buildPeriodReview({
+      days: this.data.reviewDays,
+      totalMonths: getEffectiveMonths(this._totalMonths),
+      babyName: this._babyName || '宝宝',
+      babyAgeText: this.data.babyAgeText || '',
+      records: this._allRecords || [],
+      mastery: this._mastery || loadMasteryState(),
+      spokenWordEntries: this.data.spokenWordEntries || [],
+      bookAtlas: this.data.bookAtlas || [],
+      nowTs: Date.now(),
+      includeShareText: true
+    });
+    const text = (review && review.shareText) || '';
     wx.setClipboardData({
       data: text,
       success: () => {
@@ -803,13 +823,13 @@ Page({
 
   goPracticeFromReview(e) {
     const { kind, id } = e.currentTarget.dataset || {};
-    this.closeModal();
+    this.forceCloseModal();
     if (kind === 'early_ed') {
-      wx.navigateTo({ url: '/pages/knowledge/knowledge?tab=early_ed' });
+      wx.navigateTo({ url: '/pages/knowledge/knowledge?tab=early_ed&single=1' });
     } else if (kind === 'sss' && id) {
-      wx.navigateTo({ url: `/pages/knowledge/knowledge?tab=english&songId=${encodeURIComponent(id)}` });
+      wx.navigateTo({ url: `/pages/knowledge/knowledge?tab=english&single=1&songId=${encodeURIComponent(id)}` });
     } else {
-      wx.navigateTo({ url: '/pages/knowledge/knowledge?tab=english' });
+      wx.navigateTo({ url: '/pages/knowledge/knowledge?tab=english&single=1' });
     }
   },
 
@@ -835,12 +855,6 @@ Page({
     });
   },
 
-  rotateTodayEarly() {
-    this.setData({ earlyOffset: (this.data.earlyOffset || 0) + 1 }, () => {
-      this.processEarlyEd();
-    });
-  },
-
   processEarlyEd() {
     const now = Date.now();
     const raw = (this._allRecords || [])
@@ -855,7 +869,6 @@ Page({
       countsMap[d] = 0;
     });
 
-    const todayDoneTitles = new Set();
     const weekStartTs = startOfLocalDay(now) - 6 * 86400000;
     const todayEndTs = startOfLocalDay(now) + 86400000;
     raw.forEach((r) => {
@@ -868,11 +881,8 @@ Page({
       }
       if (isSameDay(r.recordTime, now)) {
         todayMin += mins;
-        if (p.title) todayDoneTitles.add(p.title);
       }
     });
-
-    this._todayEarlyTitles = todayDoneTitles;
 
     const selectedDomain = this.data.selectedDomain;
     const domainCounts = config.EARLY_ED_DOMAINS.map((d) => ({
@@ -884,18 +894,6 @@ Page({
     const missingDomains = domainCounts.filter((d) => d.isMissing).map((d) => d.name);
     const coveredDomains = domainCounts.length - missingDomains.length;
     const streakDays = calcStreakDays(raw, now);
-
-    // 习得循环排课引擎：本月5大能区 + 今日重点2项
-    const sched = buildEarlyEdSchedule({
-      totalMonths: getEffectiveMonths(this._totalMonths),
-      records: this._allRecords || [],
-      mastery: this._mastery || loadMasteryState(),
-      nowTs: now,
-      offset: this.data.earlyOffset || 0
-    });
-
-    const allStageItems = sched.stageItems || [];
-    const stageAchievedCount = allStageItems.filter((i) => i.isMastered).length;
 
     const selectedDate = this.data.selectedDates.early_ed;
     const earlyTrend = buildDayTrend(
@@ -951,43 +949,10 @@ Page({
         domainCounts
       },
       earlyTrend,
-      stageLabel: sched.stageLabel,
-      stageAchievedCount,
-      todayEarlyPlan: sched.todayPlan,
       earlyTotalCount: mapped.length,
       earlyGroups: groupListByDate(visible, now),
       'moreCounts.early_ed': moreCount
     });
-  },
-
-  async quickLogGame(e) {
-    if (!this.guardFamilyReady() || this._submitting) return;
-    const { domain, title, duration, method } = e.currentTarget.dataset;
-    this._submitting = true;
-    this.setData({ submitting: true });
-    wx.showLoading({ title: '记录中...', mask: true });
-    try {
-      await storage.addRecord({
-        type: 'early_ed',
-        recordTime: Date.now(),
-        payload: {
-          domain: domain || '精细运动',
-          title: title || '亲子互动',
-          durationMin: Number(duration) || 15,
-          reaction: '超喜欢',
-          note: method ? `参考${method}练习完成` : '参考适龄推荐游戏完成'
-        }
-      });
-      wx.hideLoading();
-      wx.showToast({ title: '早教已记录 ✓', icon: 'success' });
-      this.loadLearnData({ force: true });
-    } catch (err) {
-      wx.hideLoading();
-      wx.showToast({ title: err.message || '记录失败', icon: 'none' });
-    } finally {
-      this._submitting = false;
-      this.setData({ submitting: false });
-    }
   },
 
   // ================= 2. 绘本阅读处理 =================
@@ -1090,6 +1055,8 @@ Page({
     const visible = mapped.slice(0, limit);
     const moreCount = Math.max(0, mapped.length - visible.length);
 
+    const quickReadingBooks = bookAtlas.slice(0, 3).map((b) => b.title);
+
     this.setData({
       selectedBookTitle,
       readingStats: {
@@ -1101,6 +1068,7 @@ Page({
       },
       readingTrend,
       bookAtlas,
+      quickReadingBooks,
       recentBookSuggestions,
       readingTotalCount: mapped.length,
       readingGroups: groupListByDate(visible, now),
@@ -1191,23 +1159,6 @@ Page({
       isSelected: selectedWordKey === item.key
     }));
 
-    // 习得循环排课引擎：英文儿歌 3天主打 + 强化 + 回温；生活口语 今日2句
-    const mastery = this._mastery || loadMasteryState();
-    const sssSched = buildSssSchedule({
-      totalMonths: getEffectiveMonths(this._totalMonths),
-      records: this._allRecords || [],
-      mastery,
-      nowTs: now,
-      offset: this.data.sssOffset || 0
-    });
-    const phraseSched = buildPhraseSchedule({
-      records: this._allRecords || [],
-      mastery,
-      nowTs: now,
-      offset: this.data.phraseOffset || 0
-    });
-    this._allAnnotatedPhrases = phraseSched.allPhrases || [];
-
     const selectedDate = this.data.selectedDates.english;
     const englishTrend = buildDayTrend(
       inputRecs,
@@ -1261,24 +1212,10 @@ Page({
       englishStats: { todayMin, goalMin, progressPct, weekMin, weekCount, streakDays },
       englishTrend,
       spokenWordEntries,
-      todaySssSongs: sssSched.todaySongs,
-      todayPhrases: phraseSched.todayPhrases,
       englishTotalCount: mapped.length,
       englishGroups: groupListByDate(visible, now),
       'moreCounts.english': moreCount
     });
-  },
-
-  rotateTodayEnglishPlan() {
-    this.setData(
-      {
-        sssOffset: (this.data.sssOffset || 0) + 1,
-        phraseOffset: (this.data.phraseOffset || 0) + 1
-      },
-      () => {
-        this.processEnglish();
-      }
-    );
   },
 
   cycleEnglishGoal() {
@@ -1297,22 +1234,6 @@ Page({
         });
       }
     });
-  },
-
-  rotateTodaySss() {
-    this.setData({ sssOffset: (this.data.sssOffset || 0) + 1 }, () => {
-      this.processEnglish();
-    });
-  },
-
-  rotateTodayPhrases() {
-    this.setData({ phraseOffset: (this.data.phraseOffset || 0) + 1 }, () => {
-      this.processEnglish();
-    });
-  },
-
-  toggleAllPhrases() {
-    this.setData({ showAllPhrases: !this.data.showAllPhrases });
   },
 
   onTapWordPill(e) {
@@ -1344,81 +1265,33 @@ Page({
     });
   },
 
-  setPhraseScene(e) {
-    this.setData({ phraseScene: e.currentTarget.dataset.scene }, () => {
-      this.refreshPhrases();
-    });
-  },
-
-  refreshPhrases() {
-    const all = this._allAnnotatedPhrases || [];
-    const scene = this.data.phraseScene;
-    const filtered = !scene || scene === '全部' ? all : all.filter((p) => p.scene === scene);
-    this.setData({ phrases: filtered });
-  },
-
-  async quickLogEnglish(e) {
-    const { mode, resource, mins } = e.currentTarget.dataset;
-    wx.showLoading({ title: '记录中...' });
-    try {
-      await storage.addRecord({
-        type: 'english',
-        recordTime: Date.now(),
-        payload: {
-          mode,
-          resource,
-          durationMin: Number(mins) || 10,
-          spokenWords: '',
-          note: '快捷累加'
-        }
-      });
-      wx.hideLoading();
-      wx.showToast({ title: `已记 ${mins} 分钟 ✓`, icon: 'success' });
-      this.loadLearnData();
-    } catch (err) {
-      wx.hideLoading();
-      wx.showToast({ title: err.message || '记录失败', icon: 'none' });
-    }
-  },
-
-  async quickLogPhrase(e) {
-    const { en, zh } = e.currentTarget.dataset;
-    wx.showLoading({ title: '记录中...' });
-    try {
-      await storage.addRecord({
-        type: 'english',
-        recordTime: Date.now(),
-        payload: {
-          mode: '亲子口语',
-          resource: en,
-          durationMin: 5,
-          spokenWords: '',
-          note: zh
-        }
-      });
-      wx.hideLoading();
-      wx.showToast({ title: '口语互动已打卡 ✓', icon: 'success' });
-      this.loadLearnData();
-    } catch (err) {
-      wx.hideLoading();
-      wx.showToast({ title: err.message || '记录失败', icon: 'none' });
-    }
-  },
-
   // ================= 弹窗新建与编辑 =================
-  openResourceModal(e) {
-    const { title, mode } = e.currentTarget.dataset;
-    this.setData({
-      showModal: 'english',
-      editingId: '',
-      englishForm: {
-        mode: mode || '磨耳朵音频',
-        resource: title || '',
-        durationMin: '15',
-        spokenWords: '',
-        note: ''
-      }
-    });
+  getModalFormSnapshot(modalType) {
+    const d = this.data || {};
+    if (modalType === 'early_ed') return JSON.stringify(d.earlyForm || {});
+    if (modalType === 'reading') return JSON.stringify(d.readingForm || {});
+    if (modalType === 'english') return JSON.stringify(d.englishForm || {});
+    if (modalType === 'word') return JSON.stringify(d.wordForm || {});
+    return '';
+  },
+
+  hasUnsavedModalChanges() {
+    const m = this.data.showModal;
+    if (!m || !this._formSnapshot) return false;
+    return this.getModalFormSnapshot(m) !== this._formSnapshot;
+  },
+
+  forceCloseModal() {
+    const wasReview = this.data.showModal === 'review';
+    const savedCycle = (this._mastery && this._mastery.reviewCycleDays) || 7;
+    this._formSnapshot = '';
+    if (wasReview && this.data.reviewDays !== savedCycle) {
+      this.setData({ showModal: '', editingId: '', reviewDays: savedCycle }, () => {
+        this.updateReviewOverview();
+      });
+      return;
+    }
+    this.setData({ showModal: '', editingId: '' });
   },
 
   openModal(e) {
@@ -1429,55 +1302,47 @@ Page({
     const nowTime = formatTime(now);
     this.setData({ todayStr: today });
     if (type === 'early_ed') {
-      this.setData({
-        showModal: 'early_ed',
-        editingId: '',
-        earlyForm: {
-          domain: this.data.selectedDomain || '精细运动',
-          title: '',
-          durationMin: '15',
-          reaction: '超喜欢',
-          note: '',
-          date: today,
-          time: nowTime
-        }
-      });
+      const earlyForm = {
+        domain: this.data.selectedDomain || '精细运动',
+        title: '',
+        durationMin: '15',
+        reaction: '超喜欢',
+        note: '',
+        date: today,
+        time: nowTime
+      };
+      this._formSnapshot = JSON.stringify(earlyForm);
+      this.setData({ showModal: 'early_ed', editingId: '', earlyForm });
     } else if (type === 'reading') {
-      this.setData({
-        showModal: 'reading',
-        editingId: '',
-        readingForm: {
-          bookTitle: this.data.selectedBookTitle || '',
-          count: '1',
-          note: '',
-          date: today,
-          time: nowTime
-        }
-      });
+      const readingForm = {
+        bookTitle: this.data.selectedBookTitle || '',
+        count: '1',
+        note: '',
+        date: today,
+        time: nowTime
+      };
+      this._formSnapshot = JSON.stringify(readingForm);
+      this.setData({ showModal: 'reading', editingId: '', readingForm });
     } else if (type === 'word') {
-      this.setData({
-        showModal: 'word',
-        editingId: '',
-        wordForm: {
-          words: '',
-          date: today,
-          note: ''
-        }
-      });
+      const wordForm = {
+        words: '',
+        date: today,
+        note: ''
+      };
+      this._formSnapshot = JSON.stringify(wordForm);
+      this.setData({ showModal: 'word', editingId: '', wordForm });
     } else {
-      this.setData({
-        showModal: 'english',
-        editingId: '',
-        englishForm: {
-          mode: '英文绘本',
-          resource: '',
-          durationMin: '15',
-          spokenWords: '',
-          note: '',
-          date: today,
-          time: nowTime
-        }
-      });
+      const englishForm = {
+        mode: '英文绘本',
+        resource: '',
+        durationMin: '15',
+        spokenWords: '',
+        note: '',
+        date: today,
+        time: nowTime
+      };
+      this._formSnapshot = JSON.stringify(englishForm);
+      this.setData({ showModal: 'english', editingId: '', englishForm });
     }
   },
 
@@ -1492,59 +1357,60 @@ Page({
     this.setData({ todayStr: formatDate(Date.now()) });
 
     if (rec.type === 'early_ed') {
-      this.setData({
-        showModal: 'early_ed',
-        editingId: rec._id,
-        earlyForm: {
-          domain: p.domain || '精细运动',
-          title: p.title || '',
-          durationMin: String(p.durationMin || 15),
-          reaction: p.reaction || '超喜欢',
-          note: p.note || '',
-          date,
-          time
-        }
-      });
+      const earlyForm = {
+        domain: p.domain || '精细运动',
+        title: p.title || '',
+        durationMin: String(p.durationMin || 15),
+        reaction: p.reaction || '超喜欢',
+        note: p.note || '',
+        date,
+        time
+      };
+      this._formSnapshot = JSON.stringify(earlyForm);
+      this.setData({ showModal: 'early_ed', editingId: rec._id, earlyForm });
     } else if (rec.type === 'reading') {
-      this.setData({
-        showModal: 'reading',
-        editingId: rec._id,
-        readingForm: {
-          bookTitle: DEFAULT_BOOK_TITLES.has(String(p.bookTitle || '').trim()) ? '' : (p.bookTitle || ''),
-          count: String(p.count || 1),
-          note: p.note === '一键打卡' || p.note === '快捷打卡' ? '' : (p.note || ''),
-          date,
-          time
-        }
-      });
+      const readingForm = {
+        bookTitle: DEFAULT_BOOK_TITLES.has(String(p.bookTitle || '').trim()) ? '' : (p.bookTitle || ''),
+        count: String(p.count || 1),
+        note: p.note === '一键打卡' || p.note === '快捷打卡' ? '' : (p.note || ''),
+        date,
+        time
+      };
+      this._formSnapshot = JSON.stringify(readingForm);
+      this.setData({ showModal: 'reading', editingId: rec._id, readingForm });
     } else if (rec.type === 'english') {
       const hasDur = p.durationMin !== undefined && p.durationMin !== null && p.durationMin !== '';
-      this.setData({
-        showModal: 'english',
-        editingId: rec._id,
-        englishForm: {
-          mode: p.mode || '磨耳朵音频',
-          resource: p.resource || '',
-          durationMin: String(hasDur ? p.durationMin : 15),
-          spokenWords: p.spokenWords || '',
-          note: p.note || '',
-          date,
-          time
-        }
-      });
+      const englishForm = {
+        mode: p.mode || '磨耳朵音频',
+        resource: p.resource || '',
+        durationMin: String(hasDur ? p.durationMin : 15),
+        spokenWords: p.spokenWords || '',
+        note: p.note || '',
+        date,
+        time
+      };
+      this._formSnapshot = JSON.stringify(englishForm);
+      this.setData({ showModal: 'english', editingId: rec._id, englishForm });
     }
   },
 
   closeModal() {
-    const wasReview = this.data.showModal === 'review';
-    const savedCycle = (this._mastery && this._mastery.reviewCycleDays) || 7;
-    if (wasReview && this.data.reviewDays !== savedCycle) {
-      this.setData({ showModal: '', editingId: '', reviewDays: savedCycle }, () => {
-        this.processPeriodReview();
+    if (this.hasUnsavedModalChanges()) {
+      wx.showModal({
+        title: '放弃未保存的内容？',
+        content: '当前表单已有修改，关闭后将不会保存。',
+        confirmText: '放弃并关闭',
+        confirmColor: '#D64545',
+        cancelText: '继续填写',
+        success: (res) => {
+          if (res.confirm) {
+            this.forceCloseModal();
+          }
+        }
       });
       return;
     }
-    this.setData({ showModal: '', editingId: '' });
+    this.forceCloseModal();
   },
   noop() {},
 
@@ -1586,7 +1452,7 @@ Page({
         wx.hideLoading();
         wx.showToast({ title: '已保存早教记录', icon: 'success' });
       }
-      this.setData({ showModal: '', editingId: '' });
+      this.forceCloseModal();
       this.loadLearnData({ force: true });
     } catch (err) {
       wx.hideLoading();
@@ -1631,7 +1497,7 @@ Page({
         wx.hideLoading();
         wx.showToast({ title: `已记绘本 ${payload.count} 本`, icon: 'success' });
       }
-      this.setData({ showModal: '', editingId: '' });
+      this.forceCloseModal();
       this.loadLearnData({ force: true });
     } catch (err) {
       wx.hideLoading();
@@ -1683,7 +1549,7 @@ Page({
         wx.hideLoading();
         wx.showToast({ title: '已保存英语记录', icon: 'success' });
       }
-      this.setData({ showModal: '', editingId: '' });
+      this.forceCloseModal();
       this.loadLearnData({ force: true });
     } catch (err) {
       wx.hideLoading();
@@ -1788,7 +1654,7 @@ Page({
         }
       });
       wx.hideLoading();
-      this.setData({ showModal: '', editingId: '' });
+      this.forceCloseModal();
       wx.showToast({ title: '已收进开口小词本 🎉', icon: 'success' });
       this.loadLearnData({ force: true });
     } catch (err) {
@@ -1880,11 +1746,6 @@ Page({
 
   openLearnKnowledge(e) {
     const tab = e.currentTarget.dataset.tab || 'early_ed';
-    wx.navigateTo({ url: `/pages/knowledge/knowledge?tab=${tab}` });
-  },
-
-  openSssSongPlayer(e) {
-    const id = e.currentTarget.dataset.id;
-    wx.navigateTo({ url: `/pages/knowledge/knowledge?tab=english&songId=${id}` });
+    wx.navigateTo({ url: `/pages/knowledge/knowledge?tab=${tab}&single=1` });
   }
 });

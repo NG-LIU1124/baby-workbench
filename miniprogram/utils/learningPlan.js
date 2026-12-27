@@ -431,6 +431,81 @@ function buildPhraseSchedule({ records, mastery, nowTs, offset }) {
 }
 
 /**
+ * 4a. 轻量阶段复盘概览（启蒙页主屏日常刷新用，避免重复运行全量排课引擎与生成长文报告）
+ */
+function buildReviewOverview({ days, totalMonths, records, mastery, nowTs }) {
+  const periodDays = Number(days) === 15 ? 15 : 7;
+  const now = nowTs || Date.now();
+  const todayStart = startOfLocalDay(now);
+  const windowStart = todayStart - (periodDays - 1) * DAY_MS;
+  const windowEnd = todayStart + DAY_MS;
+
+  const safeMonths = totalMonths != null && !isNaN(Number(totalMonths)) ? Number(totalMonths) : 18;
+  const matchedMonth = matchStandardMonth(safeMonths);
+  const stage = getStageByMonth(matchedMonth);
+  const matchedSssStage = matchSssStage(safeMonths);
+
+  const m = mastery && typeof mastery === 'object' ? mastery : {};
+  const earlyMastery = m.early_ed || {};
+  const sssMastery = m.sss || {};
+  const phraseMastery = m.phrase || {};
+
+  const stageAchievedCount = (stage.items || []).filter(
+    (item) => Boolean(earlyMastery[item.id] && earlyMastery[item.id].masteredAt)
+  ).length;
+
+  const masteredSssCount = SSS_SONGS.filter(
+    (s) => s.stageKey === matchedSssStage.key && Boolean(sssMastery[s.id] && sssMastery[s.id].masteredAt)
+  ).length;
+
+  const masteredGuidesCount = (ENGLISH_GUIDES || []).filter(
+    (g) => Boolean(phraseMastery[g.id] && phraseMastery[g.id].masteredAt)
+  ).length;
+  const masteredLegacyPhrasesCount = (ENGLISH_PHRASES || []).filter(
+    (p) => Boolean(phraseMastery[p.id] && phraseMastery[p.id].masteredAt)
+  ).length;
+
+  const totalMasteredCount =
+    stageAchievedCount + masteredSssCount + masteredGuidesCount + masteredLegacyPhrasesCount;
+
+  let hasAnyActivity = false;
+  let earliestLearnTs = 0;
+  (records || []).forEach((r) => {
+    if (!r || (r.type !== 'early_ed' && r.type !== 'reading' && r.type !== 'english')) return;
+    const t = Number(r.recordTime) || 0;
+    if (t >= windowStart && t < windowEnd) {
+      hasAnyActivity = true;
+    }
+    if (t > 0 && t < windowEnd && (!earliestLearnTs || t < earliestLearnTs)) {
+      earliestLearnTs = t;
+    }
+  });
+
+  const cycleDays = m.reviewCycleDays || 7;
+  let daysSinceReview = -1;
+  let reviewDue = false;
+  if (m.lastReviewAt) {
+    daysSinceReview = Math.max(0, Math.floor((todayStart - startOfLocalDay(m.lastReviewAt)) / DAY_MS));
+    reviewDue = hasAnyActivity && daysSinceReview >= cycleDays;
+  } else if (hasAnyActivity) {
+    const daysSinceFirstLearn = earliestLearnTs
+      ? Math.floor((todayStart - startOfLocalDay(earliestLearnTs)) / DAY_MS) + 1
+      : 0;
+    reviewDue = daysSinceFirstLearn >= cycleDays;
+  }
+
+  return {
+    periodDays,
+    cycleDays,
+    daysSinceReview: m.lastReviewAt ? daysSinceReview : -1,
+    lastReviewDateText: m.lastReviewAt ? formatDate(m.lastReviewAt) : '尚未复盘',
+    reviewDue,
+    stageAchievedCount,
+    totalMasteredCount
+  };
+}
+
+/**
  * 4. 7日 / 15日 阶段习得复盘与进展总结
  */
 function buildPeriodReview({
@@ -442,7 +517,8 @@ function buildPeriodReview({
   mastery,
   spokenWordEntries,
   bookAtlas,
-  nowTs
+  nowTs,
+  includeShareText = true
 }) {
   const periodDays = Number(days) === 15 ? 15 : 7;
   const now = nowTs || Date.now();
@@ -568,39 +644,43 @@ function buildPeriodReview({
     .map((b) => `《${b.title}》×${b.count}`)
     .join('、');
 
-  const lines = [
-    `📊 ${babyName || '宝宝'}（${babyAgeText || ''}）近${periodDays}日早教与启蒙复盘`,
-    `生成时间：${formatDateTime(now)}`,
-    `活跃天数：${activeDaySet.size}/${periodDays} 天 · 早教 ${earlyRecs.length} 次(${earlyMin}分) · 绘本 ${readingBooks} 本 · 英语 ${englishMin} 分`,
-    '',
-    `🎉 已学会 / 完全掌握（共 ${totalMasteredCount} 项，后续自动降频回温）：`,
-    masteredEarly.length > 0
-      ? `  · 早教能力(${masteredEarly.length}/5)：${masteredEarly.map((i) => `${i.domain}-${i.activityTitle}`).join('；')}`
-      : '  · 早教能力：持续练习积累中',
-    masteredSss.length > 0
-      ? `  · 听熟儿歌(${masteredSss.length}首)：${masteredSss.map((s) => s.title).join('、')}`
-      : '  · 听熟儿歌：磨耳朵积累中',
-    masteredPhrases.length > 0
-      ? `  · 听懂口语(${masteredPhrases.length}项)：${masteredPhrases.map((p) => p.en).join('；')}`
-      : '  · 听懂口语：日常渗透中',
-    newWordsInPeriod.length > 0
-      ? `  · 本期新开口词(${newWordsInPeriod.length}个)：${newWordsInPeriod.map((w) => w.word).join(', ')}`
-      : `  · 开口小词本累计：${(spokenWordEntries || []).length} 个`,
-    topBooks ? `  · 最爱重读绘本：${topBooks}` : '',
-    '',
-    reinforcingList.length > 0
-      ? `🔁 正在强化中（${reinforcingList.length} 项，保持高频复现）：${reinforcingList
-          .slice(0, 5)
-          .map((i) => `${i.title}(近30天${i.count30d}次)`)
-          .join('；')}`
-      : '',
-    needsList.length > 0
-      ? `🎯 下周期建议补练：${needsList
-          .slice(0, 4)
-          .map((i) => `[${i.tag}]${i.title}`)
-          .join('；')}`
-      : '🌟 本月龄核心项均已启动练习！'
-  ].filter(Boolean);
+  let shareText = '';
+  if (includeShareText) {
+    const lines = [
+      `📊 ${babyName || '宝宝'}（${babyAgeText || ''}）近${periodDays}日早教与启蒙复盘`,
+      `生成时间：${formatDateTime(now)}`,
+      `活跃天数：${activeDaySet.size}/${periodDays} 天 · 早教 ${earlyRecs.length} 次(${earlyMin}分) · 绘本 ${readingBooks} 本 · 英语 ${englishMin} 分`,
+      '',
+      `🎉 已学会 / 完全掌握（共 ${totalMasteredCount} 项，后续自动降频回温）：`,
+      masteredEarly.length > 0
+        ? `  · 早教能力(${masteredEarly.length}/5)：${masteredEarly.map((i) => `${i.domain}-${i.activityTitle}`).join('；')}`
+        : '  · 早教能力：持续练习积累中',
+      masteredSss.length > 0
+        ? `  · 听熟儿歌(${masteredSss.length}首)：${masteredSss.map((s) => s.title).join('、')}`
+        : '  · 听熟儿歌：磨耳朵积累中',
+      masteredPhrases.length > 0
+        ? `  · 听懂口语(${masteredPhrases.length}项)：${masteredPhrases.map((p) => p.en).join('；')}`
+        : '  · 听懂口语：日常渗透中',
+      newWordsInPeriod.length > 0
+        ? `  · 本期新开口词(${newWordsInPeriod.length}个)：${newWordsInPeriod.map((w) => w.word).join(', ')}`
+        : `  · 开口小词本累计：${(spokenWordEntries || []).length} 个`,
+      topBooks ? `  · 最爱重读绘本：${topBooks}` : '',
+      '',
+      reinforcingList.length > 0
+        ? `🔁 正在强化中（${reinforcingList.length} 项，保持高频复现）：${reinforcingList
+            .slice(0, 5)
+            .map((i) => `${i.title}(近30天${i.count30d}次)`)
+            .join('；')}`
+        : '',
+      needsList.length > 0
+        ? `🎯 下周期建议补练：${needsList
+            .slice(0, 4)
+            .map((i) => `[${i.tag}]${i.title}`)
+            .join('；')}`
+        : '🌟 本月龄核心项均已启动练习！'
+    ].filter(Boolean);
+    shareText = lines.join('\n');
+  }
 
   return {
     periodDays,
@@ -624,7 +704,7 @@ function buildPeriodReview({
     newWordsInPeriod,
     reinforcingList,
     needsList,
-    shareText: lines.join('\n')
+    shareText
   };
 }
 
@@ -635,5 +715,6 @@ module.exports = {
   buildEarlyEdSchedule,
   buildSssSchedule,
   buildPhraseSchedule,
+  buildReviewOverview,
   buildPeriodReview
 };

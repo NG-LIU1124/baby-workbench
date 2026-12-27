@@ -204,14 +204,27 @@
         </view>
       </view>
 
+      <view class="reading-quick-bar">
+        <view class="reading-quick-chip reading-quick-primary" data-count="1" bindtap="quickLogReading">⚡ 快速记 +1 本</view>
+        <view
+          wx:for="{{quickReadingBooks}}"
+          wx:key="*this"
+          class="reading-quick-chip"
+          data-title="{{item}}"
+          data-count="1"
+          bindtap="quickLogReading"
+        >📖 《{{item}}》 +1</view>
+      </view>
+
       <view class="trend7-box">
-        <view class="trend7-head">
-          <text class="trend7-title">近{{trendDays}}天每日绘本本数（点柱子筛当日）</text>
+        <view class="trend7-head trend7-head-split">
+          <text class="trend7-title">近{{trendDays}}天每日绘本本数</text>
           <view class="range-toggle">
             <text class="range-opt {{trendDays === 7 ? 'range-opt-active' : ''}}" data-days="7" bindtap="setTrendDays">7天</text>
             <text class="range-opt {{trendDays === 30 ? 'range-opt-active' : ''}}" data-days="30" bindtap="setTrendDays">30天</text>
           </view>
         </view>
+        <view class="trend7-hint">点击柱子筛当日明细</view>
         <view wx:if="{{trendDays === 7}}" class="trend7-grid">
           <view
             wx:for="{{readingTrend.bars}}"
@@ -372,13 +385,14 @@
       </view>
 
       <view class="trend7-box">
-        <view class="trend7-head">
-          <text class="trend7-title">近{{trendDays}}天每日英语时长（虚线 {{englishStats.goalMin}}分）</text>
+        <view class="trend7-head trend7-head-split">
+          <text class="trend7-title">近{{trendDays}}天每日英语时长</text>
           <view class="range-toggle">
             <text class="range-opt {{trendDays === 7 ? 'range-opt-active' : ''}}" data-days="7" bindtap="setTrendDays">7天</text>
             <text class="range-opt {{trendDays === 30 ? 'range-opt-active' : ''}}" data-days="30" bindtap="setTrendDays">30天</text>
           </view>
         </view>
+        <view class="trend7-hint">虚线为每日目标 {{englishStats.goalMin}} 分 · 点击柱子筛明细</view>
         <view wx:if="{{trendDays === 7}}" class="trend-chart-stage">
           <view wx:if="{{englishTrend.goalPct > 0}}" class="trend-goal-layer trend-goal-layer-7">
             <view class="trend-goal-line" style="bottom: {{englishTrend.goalPct}}%;">
@@ -644,7 +658,7 @@
           </view>
           <view class="form-item">
             <text class="form-label">玩了什么 / 学习内容 *</text>
-            <input class="form-input" placeholder="例如：积木颜色配对 / 读绘本认识动物" value="{{earlyForm.title}}" data-field="title" bindinput="onEarlyInput" />
+            <input class="form-input" maxlength="40" placeholder="例如：积木颜色配对 / 读绘本认识动物" value="{{earlyForm.title}}" data-field="title" bindinput="onEarlyInput" />
           </view>
           <view class="form-item">
             <text class="form-label">时长（分钟）</text>
@@ -654,7 +668,7 @@
               <view class="chip {{earlyForm.durationMin === '20' ? 'chip-active' : ''}}" data-val="20" bindtap="onEarlyDuration">20分钟</view>
               <view class="chip {{earlyForm.durationMin === '30' ? 'chip-active' : ''}}" data-val="30" bindtap="onEarlyDuration">30分钟</view>
             </view>
-            <input class="form-input" type="number" value="{{earlyForm.durationMin}}" data-field="durationMin" bindinput="onEarlyInput" />
+            <input class="form-input" type="number" maxlength="3" value="{{earlyForm.durationMin}}" data-field="durationMin" bindinput="onEarlyInput" />
           </view>
           <view class="form-item">
             <text class="form-label">宝宝兴趣反馈</text>
@@ -666,16 +680,16 @@
             <text class="form-label">记录日期与时间（支持补记历史）</text>
             <view style="display: flex; gap: 14rpx;">
               <picker mode="date" value="{{earlyForm.date}}" end="{{todayStr}}" data-field="date" bindchange="onEarlyInput" style="flex: 1;">
-                <view class="picker-box">{{earlyForm.date || '选择日期'}}</view>
+                <view class="picker-box"><text>{{earlyForm.date || '选择日期'}}</text><text class="picker-arrow">›</text></view>
               </picker>
               <picker mode="time" value="{{earlyForm.time}}" data-field="time" bindchange="onEarlyInput" style="flex: 1;">
-                <view class="picker-box">{{earlyForm.time || '选择时间'}}</view>
+                <view class="picker-box"><text>{{earlyForm.time || '选择时间'}}</text><text class="picker-arrow">›</text></view>
               </picker>
             </view>
           </view>
           <view class="form-item" style="margin-bottom: 8rpx;">
             <text class="form-label">小进步 / 备注（选填）</text>
-            <input class="form-input" placeholder="例如：能自己叠4个积木了" value="{{earlyForm.note}}" data-field="note" bindinput="onEarlyInput" />
+            <input class="form-input" maxlength="120" placeholder="例如：能自己叠4个积木了" value="{{earlyForm.note}}" data-field="note" bindinput="onEarlyInput" />
           </view>
         </view>
       </scroll-view>
@@ -699,7 +713,7 @@
         <view class="learn-modal-scroll-inner">
           <view class="form-item">
             <text class="form-label">绘本书名（填书名自动收进绘本图鉴）</text>
-            <input class="form-input" placeholder="例如：小熊宝宝 / 好饿的毛毛虫 / 棕熊" value="{{readingForm.bookTitle}}" data-field="bookTitle" bindinput="onReadingInput" />
+            <input class="form-input" maxlength="40" placeholder="例如：小熊宝宝 / 好饿的毛毛虫 / 棕熊" value="{{readingForm.bookTitle}}" data-field="bookTitle" bindinput="onReadingInput" />
             <view wx:if="{{recentBookSuggestions.length > 0}}" class="recent-books-wrap">
               <text class="recent-books-label">最近读过：</text>
               <view class="chip-group">
@@ -716,22 +730,22 @@
               <view class="chip {{readingForm.count === '3' ? 'chip-active' : ''}}" data-val="3" bindtap="onReadingCount">3本</view>
               <view class="chip {{readingForm.count === '5' ? 'chip-active' : ''}}" data-val="5" bindtap="onReadingCount">5本</view>
             </view>
-            <input class="form-input" type="number" value="{{readingForm.count}}" data-field="count" bindinput="onReadingInput" />
+            <input class="form-input" type="number" maxlength="2" value="{{readingForm.count}}" data-field="count" bindinput="onReadingInput" />
           </view>
           <view class="form-item">
             <text class="form-label">记录日期与时间（支持补记历史）</text>
             <view style="display: flex; gap: 14rpx;">
               <picker mode="date" value="{{readingForm.date}}" end="{{todayStr}}" data-field="date" bindchange="onReadingInput" style="flex: 1;">
-                <view class="picker-box">{{readingForm.date || '选择日期'}}</view>
+                <view class="picker-box"><text>{{readingForm.date || '选择日期'}}</text><text class="picker-arrow">›</text></view>
               </picker>
               <picker mode="time" value="{{readingForm.time}}" data-field="time" bindchange="onReadingInput" style="flex: 1;">
-                <view class="picker-box">{{readingForm.time || '选择时间'}}</view>
+                <view class="picker-box"><text>{{readingForm.time || '选择时间'}}</text><text class="picker-arrow">›</text></view>
               </picker>
             </view>
           </view>
           <view class="form-item" style="margin-bottom: 8rpx;">
             <text class="form-label">共读反应 / 备注（选填）</text>
-            <input class="form-input" placeholder="例如：指着大象哈哈笑，要求重讲了2遍" value="{{readingForm.note}}" data-field="note" bindinput="onReadingInput" />
+            <input class="form-input" maxlength="120" placeholder="例如：指着大象哈哈笑，要求重讲了2遍" value="{{readingForm.note}}" data-field="note" bindinput="onReadingInput" />
           </view>
         </view>
       </scroll-view>
@@ -761,7 +775,7 @@
           </view>
           <view class="form-item">
             <text class="form-label">听/读了什么内容 *</text>
-            <input class="form-input" placeholder="例如：英文启蒙儿歌 / Brown Bear" value="{{englishForm.resource}}" data-field="resource" bindinput="onEngInput" />
+            <input class="form-input" maxlength="40" placeholder="例如：英文启蒙儿歌 / Brown Bear" value="{{englishForm.resource}}" data-field="resource" bindinput="onEngInput" />
           </view>
           <view class="form-item">
             <text class="form-label">时长（分钟）</text>
@@ -771,26 +785,26 @@
               <view class="chip {{englishForm.durationMin === '20' ? 'chip-active' : ''}}" data-val="20" bindtap="onEngDuration">20分钟</view>
               <view class="chip {{englishForm.durationMin === '30' ? 'chip-active' : ''}}" data-val="30" bindtap="onEngDuration">30分钟</view>
             </view>
-            <input class="form-input" type="number" value="{{englishForm.durationMin}}" data-field="durationMin" bindinput="onEngInput" />
+            <input class="form-input" type="number" maxlength="3" value="{{englishForm.durationMin}}" data-field="durationMin" bindinput="onEngInput" />
           </view>
           <view class="form-item">
             <text class="form-label">宝宝开口跟读/说出的词（选填，逗号隔开）</text>
-            <input class="form-input" placeholder="例如：apple, bus, star" value="{{englishForm.spokenWords}}" data-field="spokenWords" bindinput="onEngInput" />
+            <input class="form-input" maxlength="80" placeholder="例如：apple, bus, star" value="{{englishForm.spokenWords}}" data-field="spokenWords" bindinput="onEngInput" />
           </view>
           <view class="form-item">
             <text class="form-label">记录日期与时间（支持补记历史）</text>
             <view style="display: flex; gap: 14rpx;">
               <picker mode="date" value="{{englishForm.date}}" end="{{todayStr}}" data-field="date" bindchange="onEngInput" style="flex: 1;">
-                <view class="picker-box">{{englishForm.date || '选择日期'}}</view>
+                <view class="picker-box"><text>{{englishForm.date || '选择日期'}}</text><text class="picker-arrow">›</text></view>
               </picker>
               <picker mode="time" value="{{englishForm.time}}" data-field="time" bindchange="onEngInput" style="flex: 1;">
-                <view class="picker-box">{{englishForm.time || '选择时间'}}</view>
+                <view class="picker-box"><text>{{englishForm.time || '选择时间'}}</text><text class="picker-arrow">›</text></view>
               </picker>
             </view>
           </view>
           <view class="form-item" style="margin-bottom: 8rpx;">
             <text class="form-label">备注（选填）</text>
-            <input class="form-input" placeholder="例如：睡前边指图边跟读" value="{{englishForm.note}}" data-field="note" bindinput="onEngInput" />
+            <input class="form-input" maxlength="120" placeholder="例如：睡前边指图边跟读" value="{{englishForm.note}}" data-field="note" bindinput="onEngInput" />
           </view>
         </view>
       </scroll-view>
@@ -814,17 +828,17 @@
         <view class="learn-modal-scroll-inner">
           <view class="form-item">
             <text class="form-label">宝宝说出的英文词/短语 *（多个用逗号隔开）</text>
-            <input class="form-input" placeholder="例如：bus, apple, bye-bye" value="{{wordForm.words}}" data-field="words" bindinput="onWordInput" />
+            <input class="form-input" maxlength="80" placeholder="例如：bus, apple, bye-bye" value="{{wordForm.words}}" data-field="words" bindinput="onWordInput" />
           </view>
           <view class="form-item">
             <text class="form-label">开口日期（支持补记）</text>
             <picker mode="date" value="{{wordForm.date}}" end="{{todayStr}}" data-field="date" bindchange="onWordInput">
-              <view class="picker-box">{{wordForm.date || '选择日期'}}</view>
+              <view class="picker-box"><text>{{wordForm.date || '选择日期'}}</text><text class="picker-arrow">›</text></view>
             </picker>
           </view>
           <view class="form-item" style="margin-bottom: 8rpx;">
             <text class="form-label">场景小趣事（选填）</text>
-            <input class="form-input" placeholder="例如：路边看到公交车自己喊出来的！" value="{{wordForm.note}}" data-field="note" bindinput="onWordInput" />
+            <input class="form-input" maxlength="120" placeholder="例如：路边看到公交车自己喊出来的！" value="{{wordForm.note}}" data-field="note" bindinput="onWordInput" />
           </view>
         </view>
       </scroll-view>
