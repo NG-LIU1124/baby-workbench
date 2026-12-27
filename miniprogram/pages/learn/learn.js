@@ -294,7 +294,7 @@ Page({
     dailyGoalMin: config.ENGLISH_DAILY_GOAL_MIN || 20,
     goalOptions: GOAL_OPTIONS,
     showAllEnglish: false,
-    bgPlayback: { isPlaying: false, songId: '', title: '', zhTitle: '' },
+    bgPlayback: { isPlaying: false, songId: '', songTitle: '', title: '', zhTitle: '', todayText: '00:00' },
     selectedWordKey: '',
     selectedWordLabel: '',
     sssOffset: 0,
@@ -365,12 +365,15 @@ Page({
     const audioStatus = await sssTracker.reconcileBackgroundAudio(false).catch(() => null);
     const meta = (audioStatus && audioStatus.meta) || (sssTracker.getPlaybackMeta ? sssTracker.getPlaybackMeta() : null);
     if (meta) {
+      const songTitle = meta.songTitle || meta.title || '';
       this.setData({
         bgPlayback: {
-          isPlaying: Boolean(meta.isPlaying && meta.title),
+          isPlaying: Boolean(meta.isPlaying && songTitle),
           songId: meta.songId || '',
-          title: meta.title || '',
-          zhTitle: meta.zhTitle || ''
+          songTitle,
+          title: songTitle,
+          zhTitle: meta.zhTitle || meta.songZhTitle || '',
+          todayText: meta.todayText || '00:00'
         }
       });
     }
@@ -385,15 +388,30 @@ Page({
     wx.navigateTo({ url });
   },
 
-  onStopBgAudio() {
-    const snap = sssTracker.getBgAudioSnapshot ? sssTracker.getBgAudioSnapshot() : null;
-    if (snap && snap.bg) {
-      try { snap.bg.stop(); } catch (e) {}
+  async onStopBgAudio() {
+    if (this._stoppingBgAudio) return;
+    this._stoppingBgAudio = true;
+    try {
+      const snap = sssTracker.getBgAudioSnapshot ? sssTracker.getBgAudioSnapshot() : null;
+      if (snap && snap.bg) {
+        try { snap.bg.stop(); } catch (e) {}
+      }
+      sssTracker.stopSession();
+      const syncRes = await sssTracker.syncToRecords({ flushStop: true }).catch(() => null);
+      this.setData({
+        bgPlayback: { isPlaying: false, songId: '', songTitle: '', title: '', zhTitle: '', todayText: '00:00' }
+      });
+      await this.loadLearnData();
+      wx.showToast({
+        title:
+          syncRes && syncRes.synced && syncRes.deltaMin > 0
+            ? `已停止，已记入 +${syncRes.deltaMin} 分钟`
+            : '已停止后台磨耳朵',
+        icon: 'none'
+      });
+    } finally {
+      this._stoppingBgAudio = false;
     }
-    sssTracker.stopSession();
-    sssTracker.syncToRecords({ flushStop: true });
-    this.setData({ bgPlayback: { isPlaying: false, songId: '', title: '', zhTitle: '' } });
-    this.loadLearnData();
   },
 
   toggleShowAllEarly() {

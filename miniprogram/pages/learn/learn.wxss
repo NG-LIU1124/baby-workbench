@@ -1193,10 +1193,75 @@
   color: #7A7267;
 }
 
+/* 弹窗结构（遮罩与内容层分离 + scroll-view 真机可滚动 + 底部安全区固定操作栏） */
+.learn-modal-backdrop {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
+.learn-modal-sheet {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  height: 84vh;
+  max-height: 84vh;
+  padding: 0;
+  overflow: hidden;
+}
+
+.learn-modal-sheet-compact {
+  height: 54vh;
+  max-height: 84vh;
+}
+
+.learn-modal-header {
+  flex-shrink: 0;
+  padding: 30rpx 32rpx 18rpx;
+  margin-bottom: 0;
+  border-bottom: 2rpx solid #F3ECE2;
+}
+
+.learn-modal-scroll-wrap {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.learn-modal-scroll {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.learn-modal-scroll-inner {
+  padding: 20rpx 32rpx 32rpx;
+  box-sizing: border-box;
+}
+
+.learn-modal-footer {
+  flex-shrink: 0;
+  padding: 18rpx 32rpx calc(24rpx + env(safe-area-inset-bottom));
+  background: #FFFFFF;
+  border-top: 2rpx solid #F3ECE2;
+}
+
+.learn-modal-footer .review-footer-btns {
+  margin-top: 0;
+}
+
 /* 7/15日复盘弹窗 */
 .review-sheet {
-  max-height: 84vh;
-  overflow-y: auto;
+  height: 85vh;
+  max-height: 85vh;
 }
 
 .review-cycle-row {

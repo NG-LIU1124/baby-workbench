@@ -491,9 +491,10 @@
 </view>
 
 <!-- ==================== 弹窗 0：7日 / 15日阶段习得复盘与进展总结 ==================== -->
-<view wx:if="{{showModal === 'review'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal" catchtouchmove="noop">
-  <view class="modal-sheet review-sheet" catchtap="noop">
-    <view class="modal-header">
+<view wx:if="{{showModal === 'review'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}">
+  <view class="learn-modal-backdrop" catchtouchmove="noop" bindtap="closeModal"></view>
+  <view class="modal-sheet learn-modal-sheet review-sheet" catchtap="noop">
+    <view class="modal-header learn-modal-header" catchtouchmove="noop">
       <view>
         <text class="modal-title">📊 阶段习得复盘与进展</text>
         <view class="card-subtitle" style="margin-top: 4rpx;">上次复盘：{{periodReview.lastReviewDateText}}</view>
@@ -501,259 +502,303 @@
       <text class="modal-close" bindtap="closeModal">关闭</text>
     </view>
 
-    <view class="review-cycle-row">
-      <view class="range-toggle">
-        <text class="range-opt {{reviewDays === 7 ? 'range-opt-active' : ''}}" data-days="7" bindtap="setReviewDays">近 7 日复盘</text>
-        <text class="range-opt {{reviewDays === 15 ? 'range-opt-active' : ''}}" data-days="15" bindtap="setReviewDays">近 15 日复盘</text>
-      </view>
-      <text class="card-subtitle">已掌握项自动降频至 7→15→30 天</text>
-    </view>
+    <view class="learn-modal-scroll-wrap">
+      <scroll-view scroll-y="{{true}}" class="learn-modal-scroll">
+        <view class="learn-modal-scroll-inner">
+          <view class="review-cycle-row">
+            <view class="range-toggle">
+              <text class="range-opt {{reviewDays === 7 ? 'range-opt-active' : ''}}" data-days="7" bindtap="setReviewDays">近 7 日复盘</text>
+              <text class="range-opt {{reviewDays === 15 ? 'range-opt-active' : ''}}" data-days="15" bindtap="setReviewDays">近 15 日复盘</text>
+            </view>
+            <text class="card-subtitle">已掌握项自动降频至 7→15→30 天</text>
+          </view>
 
-    <view class="stat-grid-4" style="margin-bottom: 20rpx;">
-      <view class="stat-box review-stat-box">
-        <text class="stat-val">{{periodReview.stats.activeDays}}天</text>
-        <text class="stat-lbl">活跃天数</text>
-      </view>
-      <view class="stat-box review-stat-box">
-        <text class="stat-val">{{periodReview.stats.earlyCount}}次</text>
-        <text class="stat-lbl">早教互动</text>
-      </view>
-      <view class="stat-box review-stat-box">
-        <text class="stat-val">{{periodReview.stats.readingBooks}}本</text>
-        <text class="stat-lbl">共读绘本</text>
-      </view>
-      <view class="stat-box review-stat-box">
-        <text class="stat-val">{{periodReview.stats.englishMin}}分</text>
-        <text class="stat-lbl">英语输入</text>
-      </view>
-    </view>
+          <view class="stat-grid-4" style="margin-bottom: 20rpx;">
+            <view class="stat-box review-stat-box">
+              <text class="stat-val">{{periodReview.stats.activeDays}}天</text>
+              <text class="stat-lbl">活跃天数</text>
+            </view>
+            <view class="stat-box review-stat-box">
+              <text class="stat-val">{{periodReview.stats.earlyCount}}次</text>
+              <text class="stat-lbl">早教互动</text>
+            </view>
+            <view class="stat-box review-stat-box">
+              <text class="stat-val">{{periodReview.stats.readingBooks}}本</text>
+              <text class="stat-lbl">共读绘本</text>
+            </view>
+            <view class="stat-box review-stat-box">
+              <text class="stat-val">{{periodReview.stats.englishMin}}分</text>
+              <text class="stat-lbl">英语输入</text>
+            </view>
+          </view>
 
-    <view class="review-section review-sec-mastered">
-      <view class="review-sec-title">🎉 已学会 · 完全掌握（{{periodReview.totalMasteredCount}} 项 · 已自动降频）</view>
-      <view wx:if="{{periodReview.totalMasteredCount === 0 && periodReview.newWordsInPeriod.length === 0}}" class="review-empty">
-        暂无标记掌握的项目；当宝宝熟练做到某项能力、听熟某首儿歌或听懂口语时，点「标掌握」即可收录这里 ✨
-      </view>
-      <block wx:else>
-        <view wx:if="{{periodReview.masteredEarly.length > 0}}" class="review-group-line">
-          <text class="review-group-lbl">🧩 早教能力（{{periodReview.masteredEarly.length}}/5 · 点击可取消掌握）：</text>
-          <view class="chip-group" style="margin-top: 8rpx;">
-            <text wx:for="{{periodReview.masteredEarly}}" wx:key="id" class="pill pill-green" data-kind="early_ed" data-id="{{item.id}}" bindtap="toggleItemMastered">{{item.domain}} · {{item.activityTitle}} ×</text>
+          <view class="review-section review-sec-mastered">
+            <view class="review-sec-title">🎉 已学会 · 完全掌握（{{periodReview.totalMasteredCount}} 项 · 已自动降频）</view>
+            <view wx:if="{{periodReview.totalMasteredCount === 0 && periodReview.newWordsInPeriod.length === 0}}" class="review-empty">
+              暂无标记掌握的项目；当宝宝熟练做到某项能力、听熟某首儿歌或听懂口语时，点「标掌握」即可收录这里 ✨
+            </view>
+            <block wx:else>
+              <view wx:if="{{periodReview.masteredEarly.length > 0}}" class="review-group-line">
+                <text class="review-group-lbl">🧩 早教能力（{{periodReview.masteredEarly.length}}/5 · 点击可取消掌握）：</text>
+                <view class="chip-group" style="margin-top: 8rpx;">
+                  <text wx:for="{{periodReview.masteredEarly}}" wx:key="id" class="pill pill-green" data-kind="early_ed" data-id="{{item.id}}" bindtap="toggleItemMastered">{{item.domain}} · {{item.activityTitle}} ×</text>
+                </view>
+              </view>
+              <view wx:if="{{periodReview.masteredSss.length > 0}}" class="review-group-line">
+                <text class="review-group-lbl">🎵 已听熟儿歌（{{periodReview.masteredSss.length}}首 · 点击可取消）：</text>
+                <view class="chip-group" style="margin-top: 8rpx;">
+                  <text wx:for="{{periodReview.masteredSss}}" wx:key="id" class="pill pill-blue" data-kind="sss" data-id="{{item.id}}" bindtap="toggleItemMastered">{{item.title}} ×</text>
+                </view>
+              </view>
+              <view wx:if="{{periodReview.masteredPhrases.length > 0}}" class="review-group-line">
+                <text class="review-group-lbl">💬 已听懂口语（{{periodReview.masteredPhrases.length}}项 · 点击可取消）：</text>
+                <view class="chip-group" style="margin-top: 8rpx;">
+                  <text wx:for="{{periodReview.masteredPhrases}}" wx:key="id" class="pill pill-warm" data-kind="phrase" data-id="{{item.id}}" bindtap="toggleItemMastered">{{item.en}} ×</text>
+                </view>
+              </view>
+              <view wx:if="{{periodReview.newWordsInPeriod.length > 0}}" class="review-group-line">
+                <text class="review-group-lbl">🗣️ 本期新开口词（{{periodReview.newWordsInPeriod.length}}个）：</text>
+                <view class="chip-group" style="margin-top: 8rpx;">
+                  <text wx:for="{{periodReview.newWordsInPeriod}}" wx:key="key" class="pill pill-green">{{item.word}}</text>
+                </view>
+              </view>
+            </block>
+          </view>
+
+          <view class="review-section review-sec-reinforce">
+            <view class="review-sec-title">🔁 正在强化中（{{periodReview.reinforcingList.length}} 项 · 保持高频复现）</view>
+            <view wx:if="{{periodReview.reinforcingList.length === 0}}" class="review-empty">暂无进行中的强化项，每天完成「今日微课」即可积累习得进度</view>
+            <view wx:for="{{periodReview.reinforcingList}}" wx:key="id" class="review-list-row">
+              <view class="review-list-info">
+                <view class="review-list-title">[{{item.tag}}] {{item.title}}</view>
+                <view class="review-list-sub">近30天已练 {{item.count30d}} 次{{item.readyToMaster ? ' · 已达标可验收' : ' · 建议继续巩固'}}</view>
+              </view>
+              <view class="review-accept-btn" data-kind="{{item.kind}}" data-id="{{item.id}}" bindtap="toggleItemMastered">标已掌握 ✓</view>
+            </view>
+          </view>
+
+          <view class="review-section review-sec-needs">
+            <view class="review-sec-title">🎯 待加强提醒（{{periodReview.needsList.length}} 项 · 下周期优先排课）</view>
+            <view wx:if="{{periodReview.needsList.length === 0}}" class="review-empty">🌟 太棒了！本月龄核心项均已覆盖练习</view>
+            <view wx:for="{{periodReview.needsList}}" wx:key="id" class="review-list-row">
+              <view class="review-list-info">
+                <view class="review-list-title">[{{item.tag}}] {{item.title}}</view>
+                <view class="review-list-sub">{{item.sub}}</view>
+              </view>
+            </view>
           </view>
         </view>
-        <view wx:if="{{periodReview.masteredSss.length > 0}}" class="review-group-line">
-          <text class="review-group-lbl">🎵 已听熟儿歌（{{periodReview.masteredSss.length}}首 · 点击可取消）：</text>
-          <view class="chip-group" style="margin-top: 8rpx;">
-            <text wx:for="{{periodReview.masteredSss}}" wx:key="id" class="pill pill-blue" data-kind="sss" data-id="{{item.id}}" bindtap="toggleItemMastered">{{item.title}} ×</text>
-          </view>
-        </view>
-        <view wx:if="{{periodReview.masteredPhrases.length > 0}}" class="review-group-line">
-          <text class="review-group-lbl">💬 已听懂口语（{{periodReview.masteredPhrases.length}}句 · 点击可取消）：</text>
-          <view class="chip-group" style="margin-top: 8rpx;">
-            <text wx:for="{{periodReview.masteredPhrases}}" wx:key="id" class="pill pill-warm" data-kind="phrase" data-id="{{item.id}}" bindtap="toggleItemMastered">{{item.en}} ×</text>
-          </view>
-        </view>
-        <view wx:if="{{periodReview.newWordsInPeriod.length > 0}}" class="review-group-line">
-          <text class="review-group-lbl">🗣️ 本期新开口词（{{periodReview.newWordsInPeriod.length}}个）：</text>
-          <view class="chip-group" style="margin-top: 8rpx;">
-            <text wx:for="{{periodReview.newWordsInPeriod}}" wx:key="key" class="pill pill-green">{{item.word}}</text>
-          </view>
-        </view>
-      </block>
+      </scroll-view>
     </view>
 
-    <view class="review-section review-sec-reinforce">
-      <view class="review-sec-title">🔁 正在强化中（{{periodReview.reinforcingList.length}} 项 · 保持高频复现）</view>
-      <view wx:if="{{periodReview.reinforcingList.length === 0}}" class="review-empty">暂无进行中的强化项，每天完成「今日微课」即可积累习得进度</view>
-      <view wx:for="{{periodReview.reinforcingList}}" wx:key="id" class="review-list-row">
-        <view class="review-list-info">
-          <view class="review-list-title">[{{item.tag}}] {{item.title}}</view>
-          <view class="review-list-sub">近30天已练 {{item.count30d}} 次{{item.readyToMaster ? ' · 已达标可验收' : ' · 建议继续巩固'}}</view>
-        </view>
-        <view class="review-accept-btn" data-kind="{{item.kind}}" data-id="{{item.id}}" bindtap="toggleItemMastered">标已掌握 ✓</view>
+    <view class="learn-modal-footer" catchtouchmove="noop">
+      <view class="review-footer-btns">
+        <view class="review-copy-btn" bindtap="copyWeekSummary">📋 复制复盘报告</view>
+        <view class="review-done-btn" bindtap="confirmPeriodReview">✓ 完成本次复盘</view>
       </view>
-    </view>
-
-    <view class="review-section review-sec-needs">
-      <view class="review-sec-title">🎯 待加强提醒（{{periodReview.needsList.length}} 项 · 下周期优先排课）</view>
-      <view wx:if="{{periodReview.needsList.length === 0}}" class="review-empty">🌟 太棒了！本月龄核心项均已覆盖练习</view>
-      <view wx:for="{{periodReview.needsList}}" wx:key="id" class="review-list-row">
-        <view class="review-list-info">
-          <view class="review-list-title">[{{item.tag}}] {{item.title}}</view>
-          <view class="review-list-sub">{{item.sub}}</view>
-        </view>
-      </view>
-    </view>
-
-    <view class="review-footer-btns">
-      <view class="review-copy-btn" bindtap="copyWeekSummary">📋 复制复盘报告</view>
-      <view class="review-done-btn" bindtap="confirmPeriodReview">✓ 完成本次复盘</view>
     </view>
   </view>
 </view>
 
 <!-- ==================== 弹窗 1：记/改早教 ==================== -->
-<view wx:if="{{showModal === 'early_ed'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal" catchtouchmove="noop">
-  <view class="modal-sheet" catchtap="noop">
-    <view class="modal-header">
+<view wx:if="{{showModal === 'early_ed'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}">
+  <view class="learn-modal-backdrop" catchtouchmove="noop" bindtap="closeModal"></view>
+  <view class="modal-sheet learn-modal-sheet" catchtap="noop">
+    <view class="modal-header learn-modal-header" catchtouchmove="noop">
       <text class="modal-title">{{editingId ? '✏️ 编辑早教记录' : '🧩 记录早教互动'}}</text>
       <text class="modal-close" bindtap="closeModal">关闭</text>
     </view>
-    <view class="form-item">
-      <text class="form-label">培养维度</text>
-      <view class="chip-group">
-        <view wx:for="{{earlyEdDomains}}" wx:key="*this" class="chip {{earlyForm.domain === item ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="onEarlyDomain">{{item}}</view>
-      </view>
+    <view class="learn-modal-scroll-wrap">
+      <scroll-view scroll-y="{{true}}" class="learn-modal-scroll">
+        <view class="learn-modal-scroll-inner">
+          <view class="form-item">
+            <text class="form-label">培养维度</text>
+            <view class="chip-group">
+              <view wx:for="{{earlyEdDomains}}" wx:key="*this" class="chip {{earlyForm.domain === item ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="onEarlyDomain">{{item}}</view>
+            </view>
+          </view>
+          <view class="form-item">
+            <text class="form-label">玩了什么 / 学习内容 *</text>
+            <input class="form-input" placeholder="例如：积木颜色配对 / 读绘本认识动物" value="{{earlyForm.title}}" data-field="title" bindinput="onEarlyInput" />
+          </view>
+          <view class="form-item">
+            <text class="form-label">时长（分钟）</text>
+            <view class="chip-group" style="margin-bottom: 12rpx;">
+              <view class="chip {{earlyForm.durationMin === '10' ? 'chip-active' : ''}}" data-val="10" bindtap="onEarlyDuration">10分钟</view>
+              <view class="chip {{earlyForm.durationMin === '15' ? 'chip-active' : ''}}" data-val="15" bindtap="onEarlyDuration">15分钟</view>
+              <view class="chip {{earlyForm.durationMin === '20' ? 'chip-active' : ''}}" data-val="20" bindtap="onEarlyDuration">20分钟</view>
+              <view class="chip {{earlyForm.durationMin === '30' ? 'chip-active' : ''}}" data-val="30" bindtap="onEarlyDuration">30分钟</view>
+            </view>
+            <input class="form-input" type="number" value="{{earlyForm.durationMin}}" data-field="durationMin" bindinput="onEarlyInput" />
+          </view>
+          <view class="form-item">
+            <text class="form-label">宝宝兴趣反馈</text>
+            <view class="chip-group">
+              <view wx:for="{{earlyEdReactions}}" wx:key="*this" class="chip {{earlyForm.reaction === item ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="onEarlyReaction">{{item}}</view>
+            </view>
+          </view>
+          <view class="form-item">
+            <text class="form-label">记录日期与时间（支持补记历史）</text>
+            <view style="display: flex; gap: 14rpx;">
+              <picker mode="date" value="{{earlyForm.date}}" data-field="date" bindchange="onEarlyInput" style="flex: 1;">
+                <view class="picker-box">{{earlyForm.date || '选择日期'}}</view>
+              </picker>
+              <picker mode="time" value="{{earlyForm.time}}" data-field="time" bindchange="onEarlyInput" style="flex: 1;">
+                <view class="picker-box">{{earlyForm.time || '选择时间'}}</view>
+              </picker>
+            </view>
+          </view>
+          <view class="form-item" style="margin-bottom: 8rpx;">
+            <text class="form-label">小进步 / 备注（选填）</text>
+            <input class="form-input" placeholder="例如：能自己叠4个积木了" value="{{earlyForm.note}}" data-field="note" bindinput="onEarlyInput" />
+          </view>
+        </view>
+      </scroll-view>
     </view>
-    <view class="form-item">
-      <text class="form-label">玩了什么 / 学习内容 *</text>
-      <input class="form-input" placeholder="例如：积木颜色配对 / 读绘本认识动物" value="{{earlyForm.title}}" data-field="title" bindinput="onEarlyInput" />
+    <view class="learn-modal-footer" catchtouchmove="noop">
+      <button class="btn-primary" bindtap="submitEarlyEd">{{editingId ? '保存修改' : '保存早教记录'}}</button>
     </view>
-    <view class="form-item">
-      <text class="form-label">时长（分钟）</text>
-      <view class="chip-group" style="margin-bottom: 12rpx;">
-        <view class="chip {{earlyForm.durationMin === '10' ? 'chip-active' : ''}}" data-val="10" bindtap="onEarlyDuration">10分钟</view>
-        <view class="chip {{earlyForm.durationMin === '15' ? 'chip-active' : ''}}" data-val="15" bindtap="onEarlyDuration">15分钟</view>
-        <view class="chip {{earlyForm.durationMin === '20' ? 'chip-active' : ''}}" data-val="20" bindtap="onEarlyDuration">20分钟</view>
-        <view class="chip {{earlyForm.durationMin === '30' ? 'chip-active' : ''}}" data-val="30" bindtap="onEarlyDuration">30分钟</view>
-      </view>
-      <input class="form-input" type="number" value="{{earlyForm.durationMin}}" data-field="durationMin" bindinput="onEarlyInput" />
-    </view>
-    <view class="form-item">
-      <text class="form-label">宝宝兴趣反馈</text>
-      <view class="chip-group">
-        <view wx:for="{{earlyEdReactions}}" wx:key="*this" class="chip {{earlyForm.reaction === item ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="onEarlyReaction">{{item}}</view>
-      </view>
-    </view>
-    <view class="form-item">
-      <text class="form-label">记录日期与时间（支持补记历史）</text>
-      <view style="display: flex; gap: 14rpx;">
-        <picker mode="date" value="{{earlyForm.date}}" data-field="date" bindchange="onEarlyInput" style="flex: 1;">
-          <view class="picker-box">{{earlyForm.date || '选择日期'}}</view>
-        </picker>
-        <picker mode="time" value="{{earlyForm.time}}" data-field="time" bindchange="onEarlyInput" style="flex: 1;">
-          <view class="picker-box">{{earlyForm.time || '选择时间'}}</view>
-        </picker>
-      </view>
-    </view>
-    <view class="form-item">
-      <text class="form-label">小进步 / 备注（选填）</text>
-      <input class="form-input" placeholder="例如：能自己叠4个积木了" value="{{earlyForm.note}}" data-field="note" bindinput="onEarlyInput" />
-    </view>
-    <button class="btn-primary" bindtap="submitEarlyEd">{{editingId ? '保存修改' : '保存早教记录'}}</button>
   </view>
 </view>
 
 <!-- ==================== 弹窗 2：记/改绘本 ==================== -->
-<view wx:if="{{showModal === 'reading'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal" catchtouchmove="noop">
-  <view class="modal-sheet" catchtap="noop">
-    <view class="modal-header">
+<view wx:if="{{showModal === 'reading'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}">
+  <view class="learn-modal-backdrop" catchtouchmove="noop" bindtap="closeModal"></view>
+  <view class="modal-sheet learn-modal-sheet" catchtap="noop">
+    <view class="modal-header learn-modal-header" catchtouchmove="noop">
       <text class="modal-title">{{editingId ? '✏️ 编辑绘本记录' : '📚 记录亲子绘本'}}</text>
       <text class="modal-close" bindtap="closeModal">关闭</text>
     </view>
-    <view class="form-item">
-      <text class="form-label">绘本书名（填书名自动收进绘本图鉴）</text>
-      <input class="form-input" placeholder="例如：小熊宝宝 / 好饿的毛毛虫 / 棕熊" value="{{readingForm.bookTitle}}" data-field="bookTitle" bindinput="onReadingInput" />
-      <view wx:if="{{recentBookSuggestions.length > 0}}" class="recent-books-wrap">
-        <text class="recent-books-label">最近读过：</text>
-        <view class="chip-group">
-          <view wx:for="{{recentBookSuggestions}}" wx:key="*this" class="chip" data-title="{{item}}" bindtap="onPickRecentBook">{{item}}</view>
+    <view class="learn-modal-scroll-wrap">
+      <scroll-view scroll-y="{{true}}" class="learn-modal-scroll">
+        <view class="learn-modal-scroll-inner">
+          <view class="form-item">
+            <text class="form-label">绘本书名（填书名自动收进绘本图鉴）</text>
+            <input class="form-input" placeholder="例如：小熊宝宝 / 好饿的毛毛虫 / 棕熊" value="{{readingForm.bookTitle}}" data-field="bookTitle" bindinput="onReadingInput" />
+            <view wx:if="{{recentBookSuggestions.length > 0}}" class="recent-books-wrap">
+              <text class="recent-books-label">最近读过：</text>
+              <view class="chip-group">
+                <view wx:for="{{recentBookSuggestions}}" wx:key="*this" class="chip" data-title="{{item}}" bindtap="onPickRecentBook">{{item}}</view>
+              </view>
+            </view>
+          </view>
+          <view class="form-item">
+            <text class="form-label">本次共读本数</text>
+            <view class="chip-group" style="margin-bottom: 12rpx;">
+              <view class="chip {{readingForm.count === '1' ? 'chip-active' : ''}}" data-val="1" bindtap="onReadingCount">1本</view>
+              <view class="chip {{readingForm.count === '2' ? 'chip-active' : ''}}" data-val="2" bindtap="onReadingCount">2本</view>
+              <view class="chip {{readingForm.count === '3' ? 'chip-active' : ''}}" data-val="3" bindtap="onReadingCount">3本</view>
+              <view class="chip {{readingForm.count === '5' ? 'chip-active' : ''}}" data-val="5" bindtap="onReadingCount">5本</view>
+            </view>
+            <input class="form-input" type="number" value="{{readingForm.count}}" data-field="count" bindinput="onReadingInput" />
+          </view>
+          <view class="form-item">
+            <text class="form-label">记录日期与时间（支持补记历史）</text>
+            <view style="display: flex; gap: 14rpx;">
+              <picker mode="date" value="{{readingForm.date}}" data-field="date" bindchange="onReadingInput" style="flex: 1;">
+                <view class="picker-box">{{readingForm.date || '选择日期'}}</view>
+              </picker>
+              <picker mode="time" value="{{readingForm.time}}" data-field="time" bindchange="onReadingInput" style="flex: 1;">
+                <view class="picker-box">{{readingForm.time || '选择时间'}}</view>
+              </picker>
+            </view>
+          </view>
+          <view class="form-item" style="margin-bottom: 8rpx;">
+            <text class="form-label">共读反应 / 备注（选填）</text>
+            <input class="form-input" placeholder="例如：指着大象哈哈笑，要求重讲了2遍" value="{{readingForm.note}}" data-field="note" bindinput="onReadingInput" />
+          </view>
         </view>
-      </view>
+      </scroll-view>
     </view>
-    <view class="form-item">
-      <text class="form-label">本次共读本数</text>
-      <view class="chip-group" style="margin-bottom: 12rpx;">
-        <view class="chip {{readingForm.count === '1' ? 'chip-active' : ''}}" data-val="1" bindtap="onReadingCount">1本</view>
-        <view class="chip {{readingForm.count === '2' ? 'chip-active' : ''}}" data-val="2" bindtap="onReadingCount">2本</view>
-        <view class="chip {{readingForm.count === '3' ? 'chip-active' : ''}}" data-val="3" bindtap="onReadingCount">3本</view>
-        <view class="chip {{readingForm.count === '5' ? 'chip-active' : ''}}" data-val="5" bindtap="onReadingCount">5本</view>
-      </view>
-      <input class="form-input" type="number" value="{{readingForm.count}}" data-field="count" bindinput="onReadingInput" />
+    <view class="learn-modal-footer" catchtouchmove="noop">
+      <button class="btn-primary" bindtap="submitReading">{{editingId ? '保存修改' : '保存绘本记录'}}</button>
     </view>
-    <view class="form-item">
-      <text class="form-label">记录日期与时间（支持补记历史）</text>
-      <view style="display: flex; gap: 14rpx;">
-        <picker mode="date" value="{{readingForm.date}}" data-field="date" bindchange="onReadingInput" style="flex: 1;">
-          <view class="picker-box">{{readingForm.date || '选择日期'}}</view>
-        </picker>
-        <picker mode="time" value="{{readingForm.time}}" data-field="time" bindchange="onReadingInput" style="flex: 1;">
-          <view class="picker-box">{{readingForm.time || '选择时间'}}</view>
-        </picker>
-      </view>
-    </view>
-    <view class="form-item">
-      <text class="form-label">共读反应 / 备注（选填）</text>
-      <input class="form-input" placeholder="例如：指着大象哈哈笑，要求重讲了2遍" value="{{readingForm.note}}" data-field="note" bindinput="onReadingInput" />
-    </view>
-    <button class="btn-primary" bindtap="submitReading">{{editingId ? '保存修改' : '保存绘本记录'}}</button>
   </view>
 </view>
 
 <!-- ==================== 弹窗 3：记/改英语 ==================== -->
-<view wx:if="{{showModal === 'english'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal" catchtouchmove="noop">
-  <view class="modal-sheet" catchtap="noop">
-    <view class="modal-header">
+<view wx:if="{{showModal === 'english'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}">
+  <view class="learn-modal-backdrop" catchtouchmove="noop" bindtap="closeModal"></view>
+  <view class="modal-sheet learn-modal-sheet" catchtap="noop">
+    <view class="modal-header learn-modal-header" catchtouchmove="noop">
       <text class="modal-title">{{editingId ? '✏️ 编辑英语记录' : '🔤 记录英语启蒙'}}</text>
       <text class="modal-close" bindtap="closeModal">关闭</text>
     </view>
-    <view class="form-item">
-      <text class="form-label">启蒙方式</text>
-      <view class="chip-group">
-        <view wx:for="{{englishModes}}" wx:key="*this" class="chip {{englishForm.mode === item ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="onEngMode">{{item}}</view>
-      </view>
+    <view class="learn-modal-scroll-wrap">
+      <scroll-view scroll-y="{{true}}" class="learn-modal-scroll">
+        <view class="learn-modal-scroll-inner">
+          <view class="form-item">
+            <text class="form-label">启蒙方式</text>
+            <view class="chip-group">
+              <view wx:for="{{englishModes}}" wx:key="*this" class="chip {{englishForm.mode === item ? 'chip-active' : ''}}" data-val="{{item}}" bindtap="onEngMode">{{item}}</view>
+            </view>
+          </view>
+          <view class="form-item">
+            <text class="form-label">听/读了什么内容 *</text>
+            <input class="form-input" placeholder="例如：英文启蒙儿歌 / Brown Bear" value="{{englishForm.resource}}" data-field="resource" bindinput="onEngInput" />
+          </view>
+          <view class="form-item">
+            <text class="form-label">时长（分钟）</text>
+            <view class="chip-group" style="margin-bottom: 12rpx;">
+              <view class="chip {{englishForm.durationMin === '10' ? 'chip-active' : ''}}" data-val="10" bindtap="onEngDuration">10分钟</view>
+              <view class="chip {{englishForm.durationMin === '15' ? 'chip-active' : ''}}" data-val="15" bindtap="onEngDuration">15分钟</view>
+              <view class="chip {{englishForm.durationMin === '20' ? 'chip-active' : ''}}" data-val="20" bindtap="onEngDuration">20分钟</view>
+              <view class="chip {{englishForm.durationMin === '30' ? 'chip-active' : ''}}" data-val="30" bindtap="onEngDuration">30分钟</view>
+            </view>
+            <input class="form-input" type="number" value="{{englishForm.durationMin}}" data-field="durationMin" bindinput="onEngInput" />
+          </view>
+          <view class="form-item">
+            <text class="form-label">宝宝开口跟读/说出的词（选填，逗号隔开）</text>
+            <input class="form-input" placeholder="例如：apple, bus, star" value="{{englishForm.spokenWords}}" data-field="spokenWords" bindinput="onEngInput" />
+          </view>
+          <view class="form-item">
+            <text class="form-label">记录日期与时间（支持补记历史）</text>
+            <view style="display: flex; gap: 14rpx;">
+              <picker mode="date" value="{{englishForm.date}}" data-field="date" bindchange="onEngInput" style="flex: 1;">
+                <view class="picker-box">{{englishForm.date || '选择日期'}}</view>
+              </picker>
+              <picker mode="time" value="{{englishForm.time}}" data-field="time" bindchange="onEngInput" style="flex: 1;">
+                <view class="picker-box">{{englishForm.time || '选择时间'}}</view>
+              </picker>
+            </view>
+          </view>
+          <view class="form-item" style="margin-bottom: 8rpx;">
+            <text class="form-label">备注（选填）</text>
+            <input class="form-input" placeholder="例如：睡前边指图边跟读" value="{{englishForm.note}}" data-field="note" bindinput="onEngInput" />
+          </view>
+        </view>
+      </scroll-view>
     </view>
-    <view class="form-item">
-      <text class="form-label">听/读了什么内容 *</text>
-      <input class="form-input" placeholder="例如：英文启蒙儿歌 / Brown Bear" value="{{englishForm.resource}}" data-field="resource" bindinput="onEngInput" />
+    <view class="learn-modal-footer" catchtouchmove="noop">
+      <button class="btn-primary" bindtap="submitEnglish">{{editingId ? '保存修改' : '保存英语记录'}}</button>
     </view>
-    <view class="form-item">
-      <text class="form-label">时长（分钟）</text>
-      <view class="chip-group" style="margin-bottom: 12rpx;">
-        <view class="chip {{englishForm.durationMin === '10' ? 'chip-active' : ''}}" data-val="10" bindtap="onEngDuration">10分钟</view>
-        <view class="chip {{englishForm.durationMin === '15' ? 'chip-active' : ''}}" data-val="15" bindtap="onEngDuration">15分钟</view>
-        <view class="chip {{englishForm.durationMin === '20' ? 'chip-active' : ''}}" data-val="20" bindtap="onEngDuration">20分钟</view>
-        <view class="chip {{englishForm.durationMin === '30' ? 'chip-active' : ''}}" data-val="30" bindtap="onEngDuration">30分钟</view>
-      </view>
-      <input class="form-input" type="number" value="{{englishForm.durationMin}}" data-field="durationMin" bindinput="onEngInput" />
-    </view>
-    <view class="form-item">
-      <text class="form-label">宝宝开口跟读/说出的词（选填，逗号隔开）</text>
-      <input class="form-input" placeholder="例如：apple, bus, star" value="{{englishForm.spokenWords}}" data-field="spokenWords" bindinput="onEngInput" />
-    </view>
-    <view class="form-item">
-      <text class="form-label">记录日期与时间（支持补记历史）</text>
-      <view style="display: flex; gap: 14rpx;">
-        <picker mode="date" value="{{englishForm.date}}" data-field="date" bindchange="onEngInput" style="flex: 1;">
-          <view class="picker-box">{{englishForm.date || '选择日期'}}</view>
-        </picker>
-        <picker mode="time" value="{{englishForm.time}}" data-field="time" bindchange="onEngInput" style="flex: 1;">
-          <view class="picker-box">{{englishForm.time || '选择时间'}}</view>
-        </picker>
-      </view>
-    </view>
-    <view class="form-item">
-      <text class="form-label">备注（选填）</text>
-      <input class="form-input" placeholder="例如：睡前边指图边跟读" value="{{englishForm.note}}" data-field="note" bindinput="onEngInput" />
-    </view>
-    <button class="btn-primary" bindtap="submitEnglish">{{editingId ? '保存修改' : '保存英语记录'}}</button>
   </view>
 </view>
 
 <!-- ==================== 弹窗 4：快捷记开口新词 ==================== -->
-<view wx:if="{{showModal === 'word'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}" bindtap="closeModal" catchtouchmove="noop">
-  <view class="modal-sheet" catchtap="noop">
-    <view class="modal-header">
+<view wx:if="{{showModal === 'word'}}" class="modal-mask {{elderMode ? 'elder-mode' : ''}}">
+  <view class="learn-modal-backdrop" catchtouchmove="noop" bindtap="closeModal"></view>
+  <view class="modal-sheet learn-modal-sheet learn-modal-sheet-compact" catchtap="noop">
+    <view class="modal-header learn-modal-header" catchtouchmove="noop">
       <text class="modal-title">🗣️ 记宝宝开口新词</text>
       <text class="modal-close" bindtap="closeModal">关闭</text>
     </view>
-    <view class="form-item">
-      <text class="form-label">宝宝说出的英文词/短语 *（多个用逗号隔开）</text>
-      <input class="form-input" placeholder="例如：bus, apple, bye-bye" value="{{wordForm.words}}" data-field="words" bindinput="onWordInput" />
+    <view class="learn-modal-scroll-wrap">
+      <scroll-view scroll-y="{{true}}" class="learn-modal-scroll">
+        <view class="learn-modal-scroll-inner">
+          <view class="form-item">
+            <text class="form-label">宝宝说出的英文词/短语 *（多个用逗号隔开）</text>
+            <input class="form-input" placeholder="例如：bus, apple, bye-bye" value="{{wordForm.words}}" data-field="words" bindinput="onWordInput" />
+          </view>
+          <view class="form-item" style="margin-bottom: 8rpx;">
+            <text class="form-label">场景小趣事（选填）</text>
+            <input class="form-input" placeholder="例如：路边看到公交车自己喊出来的！" value="{{wordForm.note}}" data-field="note" bindinput="onWordInput" />
+          </view>
+        </view>
+      </scroll-view>
     </view>
-    <view class="form-item">
-      <text class="form-label">场景小趣事（选填）</text>
-      <input class="form-input" placeholder="例如：路边看到公交车自己喊出来的！" value="{{wordForm.note}}" data-field="note" bindinput="onWordInput" />
+    <view class="learn-modal-footer" catchtouchmove="noop">
+      <button class="btn-primary" bindtap="submitSpokenWord">收进开口小词本 🎉</button>
     </view>
-    <button class="btn-primary" bindtap="submitSpokenWord">收进开口小词本 🎉</button>
   </view>
 </view>

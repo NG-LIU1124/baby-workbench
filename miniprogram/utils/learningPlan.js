@@ -11,11 +11,17 @@
 const { matchStandardMonth, getStageByMonth } = require('./earlyEdStandards');
 const { applyPracticeVariant } = require('./earlyEdVariants');
 const { ENGLISH_PHRASES } = require('./enlightenment');
+const { ENGLISH_GUIDES } = require('./knowledge');
 const { SSS_SONGS, matchSssStage } = require('./sssSongs');
 const { formatDate, formatDateTime, isSameDay } = require('./date');
 
 const DAY_MS = 86400000;
 const MASTERED_INTERVALS = [7, 15, 30]; // 已掌握后的渐进衰减间隔（天）
+
+function startOfLocalDay(ts) {
+  const d = new Date(ts || Date.now());
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
 
 function hashStr(str) {
   const s = String(str || '');
@@ -326,7 +332,7 @@ function buildSssSchedule({ totalMonths, records, mastery, nowTs, offset, stageK
 }
 
 /**
- * 3. 生活亲子口语每日排课（2句今日重点说：1句3天主打 + 1句强化/回温）
+ * 3. 生活亲子口语每日排课（与知识库 ENGLISH_GUIDES 统一 ID 体系，兼容历史 ENGLISH_PHRASES 掌握数据）
  */
 function buildPhraseSchedule({ records, mastery, nowTs, offset }) {
   const now = nowTs || Date.now();
@@ -335,26 +341,50 @@ function buildPhraseSchedule({ records, mastery, nowTs, offset }) {
   const engRecords = (records || []).filter((r) => r.type === 'english');
 
   const phraseMastery = (mastery && mastery.phrase) || {};
-  const annotated = ENGLISH_PHRASES.map((p) => {
-    const sceneKeyword = String(p.scene || '').slice(0, 2);
+  const annotated = (ENGLISH_GUIDES || []).map((g) => {
+    const guideLines = Array.isArray(g.lines) ? g.lines : [];
     const matchedTs = engRecords
       .filter((r) => {
         const rp = (r && r.payload) || {};
         const res = String(rp.resource || '').trim();
         const gt = String(rp.guideTitle || '').trim();
-        if (res === p.en || gt === p.en) return true;
-        // 兼容从「今日英语3步微互动」按亲子口语打卡的同场景记录
-        if (rp.mode === '亲子口语' && sceneKeyword && (res.includes(sceneKeyword) || gt.includes(sceneKeyword))) {
-          return true;
-        }
+        if (gt && gt === g.title) return true;
+        if (res && (res === g.resource || res === g.title)) return true;
+        if (guideLines.some((l) => l && l.en && (res === l.en || gt === l.en))) return true;
         return false;
       })
       .map((r) => r.recordTime);
-    const prog = evaluateItemProgress(matchedTs, phraseMastery[p.id], now);
+    const prog = evaluateItemProgress(matchedTs, phraseMastery[g.id], now);
+    const firstLineEn = (guideLines[0] && guideLines[0].en) || '';
     return {
-      ...p,
+      id: g.id,
+      scene: g.scene || '',
+      kind: g.kind || '生活口语',
+      title: g.title,
+      en: g.title,
+      zh: firstLineEn || g.resource || '',
+      tip: g.tip || '',
       ...prog
     };
+  });
+
+  // 兼容旧版 ENGLISH_PHRASES (p_1~p_16) 已标记掌握的记录，避免老数据丢失且支持取消掌握
+  (ENGLISH_PHRASES || []).forEach((p) => {
+    if (!phraseMastery[p.id] || !phraseMastery[p.id].masteredAt) return;
+    const matchedTs = engRecords
+      .filter((r) => {
+        const rp = (r && r.payload) || {};
+        const res = String(rp.resource || '').trim();
+        const gt = String(rp.guideTitle || '').trim();
+        return res === p.en || gt === p.en;
+      })
+      .map((r) => r.recordTime);
+    const prog = evaluateItemProgress(matchedTs, phraseMastery[p.id], now);
+    annotated.push({
+      ...p,
+      title: p.zh ? `${p.en}（${p.zh}）` : p.en,
+      ...prog
+    });
   });
 
   const picked = [];
@@ -416,13 +446,18 @@ function buildPeriodReview({
 }) {
   const periodDays = Number(days) === 15 ? 15 : 7;
   const now = nowTs || Date.now();
-  const cutoff = now - periodDays * DAY_MS;
+  const todayStart = startOfLocalDay(now);
+  const windowStart = todayStart - (periodDays - 1) * DAY_MS;
+  const windowEnd = todayStart + DAY_MS;
 
   const earlySched = buildEarlyEdSchedule({ totalMonths, records, mastery, nowTs: now, offset: 0 });
   const sssSched = buildSssSchedule({ totalMonths, records, mastery, nowTs: now, offset: 0 });
   const phraseSched = buildPhraseSchedule({ records, mastery, nowTs: now, offset: 0 });
 
-  const periodRecords = (records || []).filter((r) => (r.recordTime || 0) >= cutoff);
+  const periodRecords = (records || []).filter((r) => {
+    const t = Number(r && r.recordTime) || 0;
+    return t >= windowStart && t < windowEnd;
+  });
   const earlyRecs = periodRecords.filter((r) => r.type === 'early_ed');
   const readRecs = periodRecords.filter((r) => r.type === 'reading');
   const engRecs = periodRecords.filter((r) => r.type === 'english');
@@ -440,7 +475,10 @@ function buildPeriodReview({
   const masteredEarly = earlySched.stageItems.filter((i) => i.isMastered);
   const masteredSss = sssSched.allStageSongs.filter((s) => s.isMastered);
   const masteredPhrases = phraseSched.allPhrases.filter((p) => p.isMastered);
-  const newWordsInPeriod = (spokenWordEntries || []).filter((w) => (w.firstTs || 0) >= cutoff);
+  const newWordsInPeriod = (spokenWordEntries || []).filter((w) => {
+    const t = Number(w && w.firstTs) || 0;
+    return t >= windowStart && t < windowEnd;
+  });
 
   // 正在强化练习中（未掌握且近30天练过）
   const reinforcingEarly = earlySched.stageItems
@@ -468,8 +506,8 @@ function buildPeriodReview({
     .map((p) => ({
       kind: 'phrase',
       id: p.id,
-      tag: p.scene,
-      title: `${p.en}（${p.zh}）`,
+      tag: p.scene || p.kind || '英语口语',
+      title: p.title || (p.zh ? `${p.en}（${p.zh}）` : p.en),
       count30d: p.count30d,
       readyToMaster: p.count30d >= 5
     }));
@@ -499,13 +537,28 @@ function buildPeriodReview({
     }));
   const needsList = [...needsEarly, ...needsSss];
 
-  // 是否到期提醒复盘
+  // 是否到期提醒复盘（首次未复盘时按首条启蒙记录距今满周期天数触发，避免首日误报）
   const cycleDays = mastery.reviewCycleDays || 7;
-  const daysSinceReview = mastery.lastReviewAt
-    ? Math.floor((now - mastery.lastReviewAt) / DAY_MS)
-    : 999;
   const hasAnyActivity = earlyRecs.length + readRecs.length + engRecs.length > 0;
-  const reviewDue = hasAnyActivity && daysSinceReview >= cycleDays;
+  let daysSinceReview = -1;
+  let reviewDue = false;
+  if (mastery.lastReviewAt) {
+    daysSinceReview = Math.max(0, Math.floor((todayStart - startOfLocalDay(mastery.lastReviewAt)) / DAY_MS));
+    reviewDue = hasAnyActivity && daysSinceReview >= cycleDays;
+  } else if (hasAnyActivity) {
+    let earliestLearnTs = 0;
+    (records || []).forEach((r) => {
+      if (!r || (r.type !== 'early_ed' && r.type !== 'reading' && r.type !== 'english')) return;
+      const t = Number(r.recordTime) || 0;
+      if (t > 0 && t < windowEnd && (!earliestLearnTs || t < earliestLearnTs)) {
+        earliestLearnTs = t;
+      }
+    });
+    const daysSinceFirstLearn = earliestLearnTs
+      ? Math.floor((todayStart - startOfLocalDay(earliestLearnTs)) / DAY_MS) + 1
+      : 0;
+    reviewDue = daysSinceFirstLearn >= cycleDays;
+  }
 
   const totalMasteredCount =
     masteredEarly.length + masteredSss.length + masteredPhrases.length;
@@ -528,7 +581,7 @@ function buildPeriodReview({
       ? `  · 听熟儿歌(${masteredSss.length}首)：${masteredSss.map((s) => s.title).join('、')}`
       : '  · 听熟儿歌：磨耳朵积累中',
     masteredPhrases.length > 0
-      ? `  · 听懂口语(${masteredPhrases.length}句)：${masteredPhrases.map((p) => p.en).join('；')}`
+      ? `  · 听懂口语(${masteredPhrases.length}项)：${masteredPhrases.map((p) => p.en).join('；')}`
       : '  · 听懂口语：日常渗透中',
     newWordsInPeriod.length > 0
       ? `  · 本期新开口词(${newWordsInPeriod.length}个)：${newWordsInPeriod.map((w) => w.word).join(', ')}`

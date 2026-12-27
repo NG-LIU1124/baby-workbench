@@ -30,6 +30,7 @@ const {
 const { getTimedLyricsBySongId } = require('../../utils/sssLyrics');
 const sssTracker = require('../../utils/sssAudioTracker');
 const {
+  normalizeMastery,
   buildEarlyEdSchedule,
   buildSssSchedule,
   buildPhraseSchedule,
@@ -41,6 +42,13 @@ const app = getApp();
 const FAV_KEY = 'mm_kb_favorites_v1';
 const MILESTONE_KEY = 'mm_milestone_achieved_v1';
 const SSS_AUDIO_KEY = 'mm_sss_audio_map_v1';
+
+function loadMasteryState() {
+  const { rawMastery, achievedIds } = storage.getRawLearningMastery
+    ? storage.getRawLearningMastery()
+    : { rawMastery: null, achievedIds: [] };
+  return normalizeMastery(rawMastery, achievedIds);
+}
 
 const TAB_TITLE_MAP = {
   early_ed: '今日早教陪玩',
@@ -219,20 +227,10 @@ Page({
 
   async onShow() {
     this._pageUnloaded = false;
-    // 每次回到页面都重新拉取最新掌握状态，保持与早教统计页双向同步
-    const rawMastery = storage.getRawLearningMastery ? storage.getRawLearningMastery() : {};
-    let achieved = [];
-    try {
-      const storedMs = wx.getStorageSync(MILESTONE_KEY);
-      if (Array.isArray(storedMs)) achieved = storedMs;
-    } catch (e) {}
-    const earlyMasteredIds = Object.keys((rawMastery && rawMastery.early_ed) || {});
-    const mergedAchieved = Array.from(new Set(achieved.concat(earlyMasteredIds)));
-    this._mastery = {
-      early_ed: { ...((rawMastery && rawMastery.early_ed) || {}) },
-      sss: { ...((rawMastery && rawMastery.sss) || {}) },
-      phrase: { ...((rawMastery && rawMastery.phrase) || {}) }
-    };
+    // 每次回到页面都重新拉取最新掌握状态，保持与早教统计页双向同步（完整保留复盘周期与各模块已掌握项）
+    const mastery = loadMasteryState();
+    this._mastery = mastery;
+    const mergedAchieved = Object.keys(mastery.early_ed || {});
     this.setData({
       elderMode: app.getElderMode ? app.getElderMode() : false,
       achievedMilestoneIds: mergedAchieved
@@ -368,6 +366,8 @@ Page({
   async loadContextAndRefresh() {
     try {
       const ctx = await storage.bootstrap();
+      const latestMastery = loadMasteryState();
+      this._mastery = latestMastery;
       const baby = (ctx && ctx.family && ctx.family.baby) || { birthDate: '' };
       const ageInfo = calcBabyAge(baby.birthDate);
       const totalMonths = ageInfo.totalMonths !== null && ageInfo.totalMonths !== undefined ? ageInfo.totalMonths : 18;
@@ -409,7 +409,8 @@ Page({
       const nextData = {
         babyAgeText: ageInfo.text,
         matchedMonth,
-        matchedSssStageKey: matchedSss.key
+        matchedSssStageKey: matchedSss.key,
+        achievedMilestoneIds: Object.keys(latestMastery.early_ed || {})
       };
       if (!this._hasInitializedMonth) {
         nextData.selectedMonth = matchedMonth;
@@ -685,19 +686,19 @@ Page({
     const isNowAchieved = idx < 0;
     if (idx >= 0) next.splice(idx, 1);
     else next.push(id);
-    const mastery = this._mastery || { early_ed: {}, sss: {}, phrase: {} };
+    const mastery = this._mastery ? normalizeMastery(this._mastery, []) : loadMasteryState();
     const earlyBucket = { ...(mastery.early_ed || {}) };
     if (isNowAchieved) earlyBucket[id] = { masteredAt: Date.now() };
     else delete earlyBucket[id];
     const nextMastery = { ...mastery, early_ed: earlyBucket };
     this._mastery = nextMastery;
     try {
-      wx.setStorageSync(MILESTONE_KEY, next);
+      wx.setStorageSync(MILESTONE_KEY, Object.keys(earlyBucket));
       if (storage.saveLearningMastery) storage.saveLearningMastery(nextMastery);
     } catch (err) {
       // ignore
     }
-    this.setData({ achievedMilestoneIds: next }, () => {
+    this.setData({ achievedMilestoneIds: Object.keys(earlyBucket) }, () => {
       this.refreshEarlyViews();
     });
     wx.showToast({
@@ -888,7 +889,7 @@ Page({
   toggleSssMastered(e) {
     const id = e.currentTarget.dataset.id;
     if (!id) return;
-    const mastery = this._mastery || { early_ed: {}, sss: {}, phrase: {} };
+    const mastery = this._mastery ? normalizeMastery(this._mastery, []) : loadMasteryState();
     const bucket = { ...(mastery.sss || {}) };
     const isNow = !bucket[id];
     if (isNow) bucket[id] = { masteredAt: Date.now() };
@@ -906,7 +907,7 @@ Page({
   togglePhraseMastered(e) {
     const id = e.currentTarget.dataset.id;
     if (!id) return;
-    const mastery = this._mastery || { early_ed: {}, sss: {}, phrase: {} };
+    const mastery = this._mastery ? normalizeMastery(this._mastery, []) : loadMasteryState();
     const bucket = { ...(mastery.phrase || {}) };
     const isNow = !bucket[id];
     if (isNow) bucket[id] = { masteredAt: Date.now() };

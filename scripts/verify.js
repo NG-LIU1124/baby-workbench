@@ -177,6 +177,79 @@ function checkCoreUtils() {
   const sched = buildSssSchedule({ totalMonths: 18, stageKey: 'stage3', records: [], mastery: {}, nowTs: Date.now() });
   assert(sched.allSongs.length > 0 && sched.allSongs.every((s) => s.stageKey === 'stage3'));
 
+  // 启蒙页 P0 核心回归：口语 ID 与知识页统一、自然日复盘窗口不超 7/7 天、首日不误报满 7 天复盘
+  const { normalizeMastery, buildPeriodReview } = require('../miniprogram/utils/learningPlan');
+  const revNow = new Date(2026, 4, 10, 20, 0, 0).getTime();
+  const revTodayStart = new Date(2026, 4, 10).getTime();
+  const revRecords = Array.from({ length: 8 }, (_, idx) => ({
+    type: 'early_ed',
+    recordTime: revTodayStart - idx * 86400000 + 22 * 3600000, // 含 7 天前晚 22:00（跨 8 个自然日）
+    payload: { domain: '大运动', title: '爬行游戏', durationMin: 10 }
+  }));
+  // 未来日期的异常记录不应计入本期复盘
+  revRecords.push({
+    type: 'reading',
+    recordTime: revTodayStart + 2 * 86400000,
+    payload: { bookTitle: '未来测试书', count: 3 }
+  });
+  const phraseMastery = normalizeMastery(
+    {
+      early_ed: { ms_18_1: { masteredAt: revNow - 86400000 } },
+      sss: { sss_2_1: { masteredAt: revNow - 86400000 } },
+      phrase: {
+        en_talk_1: { masteredAt: revNow - 3600000 },
+        p_1: { masteredAt: revNow - 86400000 }
+      },
+      lastReviewAt: 0,
+      reviewCycleDays: 7
+    },
+    []
+  );
+  const rev7 = buildPeriodReview({
+    days: 7,
+    totalMonths: 18,
+    babyName: '小核桃',
+    babyAgeText: '1岁6个月',
+    records: revRecords,
+    mastery: phraseMastery,
+    spokenWordEntries: [],
+    bookAtlas: [],
+    nowTs: revNow
+  });
+  assert.strictEqual(rev7.stats.activeDays, 7, '7日复盘活跃天数不应超过 7 天');
+  assert.strictEqual(rev7.stats.earlyCount, 7, '7日复盘应严格按含今日7个自然日统计');
+  assert.strictEqual(rev7.stats.readingBooks, 0, '未来日期记录不应计入本期复盘');
+  assert(
+    rev7.masteredPhrases.some((p) => p.id === 'en_talk_1'),
+    '知识页标听懂的 ENGLISH_GUIDES ID 应计入启蒙页复盘已听懂口语'
+  );
+  assert(
+    rev7.masteredPhrases.some((p) => p.id === 'p_1'),
+    '历史 ENGLISH_PHRASES 已掌握项应保持兼容'
+  );
+  assert.strictEqual(rev7.reviewDue, true, '首条记录已满 7 个自然日时应提醒可复盘');
+
+  const firstDayRev = buildPeriodReview({
+    days: 7,
+    totalMonths: 18,
+    records: [
+      { type: 'early_ed', recordTime: revNow - 1800000, payload: { domain: '大运动', title: '拍球', durationMin: 10 } }
+    ],
+    mastery: normalizeMastery({ lastReviewAt: 0, reviewCycleDays: 7 }, []),
+    spokenWordEntries: [],
+    bookAtlas: [],
+    nowTs: revNow
+  });
+  assert.strictEqual(firstDayRev.reviewDue, false, '首日首次记录不应误报满7天可复盘');
+
+  const learnWxmlSrc = fs.readFileSync(path.join(ROOT, 'miniprogram/pages/learn/learn.wxml'), 'utf8');
+  assert(!/class="modal-mask[^"]*"[^>]*catchtouchmove="noop"/.test(learnWxmlSrc), 'learn.wxml 弹窗遮罩外层不应绑定 catchtouchmove');
+  const learnJsSrc = fs.readFileSync(path.join(ROOT, 'miniprogram/pages/learn/learn.js'), 'utf8');
+  assert(learnJsSrc.includes('songTitle') && learnJsSrc.includes('todayText'), 'learn.js bgPlayback 应包含 songTitle 与 todayText');
+  assert(/async\s+onStopBgAudio\s*\([\s\S]{0,450}await\s+sssTracker\.syncToRecords/.test(learnJsSrc), 'onStopBgAudio 应先 await 入库再刷新');
+  const knowledgeJsSrc = fs.readFileSync(path.join(ROOT, 'miniprogram/pages/knowledge/knowledge.js'), 'utf8');
+  assert(knowledgeJsSrc.includes('normalizeMastery(rawMastery, achievedIds)'), 'knowledge.js 应正确解构并通过 normalizeMastery 加载掌握状态');
+
   // 早教变体检索
   const { filterStageItems } = require('../miniprogram/utils/earlyEdStandards');
   const { getPracticeVariants } = require('../miniprogram/utils/earlyEdVariants');
