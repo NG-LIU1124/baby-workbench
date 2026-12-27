@@ -575,6 +575,13 @@
   box-shadow: 0 2rpx 8rpx rgba(46, 136, 87, 0.2);
 }
 
+.word-pill-editing {
+  border-style: dashed;
+  border-color: #E7A6A6;
+  background: #FFF6F6;
+  color: #B93A3A;
+}
+
 .word-pill-text {
   font-size: 26rpx;
   font-weight: 700;
@@ -589,15 +596,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32rpx;
-  height: 32rpx;
+  width: 40rpx;
+  height: 40rpx;
   border-radius: 50%;
   background: #FDECEC;
   color: #D64545;
-  font-size: 24rpx;
+  font-size: 28rpx;
   font-weight: 700;
   line-height: 1;
-  margin-left: 2rpx;
+  margin-left: 4rpx;
 }
 
 .sss-head-actions {
@@ -776,11 +783,31 @@
   position: relative;
 }
 
+.trend-goal-layer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* 与 trend7-bar-wrap（top: 6 + 24 + 6 = 36rpx, height: 84rpx）严格等高对齐 */
+.trend-goal-layer-7 {
+  top: 36rpx;
+  height: 84rpx;
+}
+
+/* 与 trend30-bar-wrap（top: 6 + 22 + 4 = 32rpx, height: 76rpx）严格等高对齐 */
+.trend-goal-layer-30 {
+  top: 32rpx;
+  height: 76rpx;
+}
+
 .trend-goal-line {
   position: absolute;
   left: 0;
   right: 0;
-  border-top: 2rpx dashed rgba(65, 125, 184, 0.55);
+  border-top: 2rpx dashed rgba(65, 125, 184, 0.65);
   pointer-events: none;
   z-index: 2;
 }
@@ -791,7 +818,7 @@
   top: -24rpx;
   font-size: 18rpx;
   color: #417DB8;
-  background: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.92);
   padding: 0 6rpx;
   border-radius: 6rpx;
 }
@@ -818,6 +845,7 @@
 .trend7-val {
   font-size: 19rpx;
   color: #8C857B;
+  height: 24rpx;
   min-height: 24rpx;
   line-height: 24rpx;
 }
@@ -856,6 +884,8 @@
 .trend7-day {
   font-size: 20rpx;
   color: #8C857B;
+  height: 28rpx;
+  line-height: 28rpx;
 }
 
 .trend7-day-today {
@@ -888,6 +918,7 @@
 .trend30-val {
   font-size: 17rpx;
   color: #8C857B;
+  height: 22rpx;
   min-height: 22rpx;
   line-height: 22rpx;
 }
@@ -905,6 +936,8 @@
 .trend30-day {
   font-size: 18rpx;
   color: #8C857B;
+  height: 24rpx;
+  line-height: 24rpx;
 }
 
 /* 明细分组、筛选与分页 */
@@ -1214,7 +1247,7 @@
 }
 
 .learn-modal-sheet-compact {
-  height: 54vh;
+  height: 62vh;
   max-height: 84vh;
 }
 
@@ -1364,6 +1397,59 @@
   padding: 6rpx 14rpx;
   border-radius: 999rpx;
   flex-shrink: 0;
+}
+
+.review-practice-btn {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #417DB8;
+  background: #EDF5FD;
+  border: 2rpx solid #C8E0F7;
+  padding: 8rpx 16rpx;
+  border-radius: 999rpx;
+  flex-shrink: 0;
+}
+
+.form-hint {
+  font-size: 22rpx;
+  color: #8C857B;
+  line-height: 1.45;
+  margin-bottom: 12rpx;
+}
+
+.offline-banner {
+  background: #FFF6E6;
+  border: 2rpx solid #F3D9A4;
+  border-radius: 18rpx;
+  padding: 14rpx 20rpx;
+  margin-bottom: 18rpx;
+}
+
+.offline-banner-text {
+  font-size: 24rpx;
+  color: #8A5A17;
+  line-height: 1.45;
+}
+
+.empty-family-card {
+  text-align: center;
+  padding: 64rpx 32rpx;
+}
+
+.empty-family-emoji {
+  font-size: 76rpx;
+  line-height: 1.2;
+  margin-bottom: 14rpx;
+}
+
+.empty-family-title {
+  font-size: 36rpx;
+  font-weight: 700;
+  color: #2D261F;
+}
+
+.empty-family-actions {
+  margin-top: 28rpx;
 }
 
 .review-footer-btns {
@@ -1639,10 +1725,16 @@
   padding: 12rpx 24rpx;
 }
 
-/* 阶段复盘弹窗老人版大字适配 */
-.elder-mode .review-cycle-opt {
-  font-size: 31rpx;
-  padding: 12rpx 22rpx;
+/* 阶段复盘弹窗与全页老人版大字适配 */
+.elder-mode .range-opt {
+  font-size: 28rpx;
+  padding: 8rpx 20rpx;
+  line-height: 1.35;
+}
+
+.elder-mode .trend7-title {
+  font-size: 29rpx;
+  color: #2D261F;
 }
 
 .elder-mode .review-sec-title {
@@ -1664,12 +1756,14 @@
   line-height: 1.45;
 }
 
-.elder-mode .review-accept-btn {
+.elder-mode .review-accept-btn,
+.elder-mode .review-practice-btn {
   font-size: 30rpx;
   padding: 10rpx 20rpx;
 }
 
-.elder-mode .review-copy-btn {
+.elder-mode .review-copy-btn,
+.elder-mode .review-done-btn {
   font-size: 34rpx;
   padding: 22rpx 12rpx;
 }
@@ -1682,6 +1776,86 @@
 .elder-mode .book-atlas-sub,
 .elder-mode .book-atlas-empty {
   font-size: 31rpx;
+}
+
+.elder-mode .book-pill {
+  font-size: 31rpx;
+  padding: 12rpx 22rpx;
+}
+
+.elder-mode .book-fav-icon,
+.elder-mode .book-pill-cnt {
+  font-size: 26rpx;
+}
+
+.elder-mode .selected-book-text {
+  font-size: 30rpx;
+}
+
+.elder-mode .relog-btn,
+.elder-mode .rename-book-btn {
+  font-size: 29rpx;
+  padding: 10rpx 20rpx;
+}
+
+.elder-mode .bg-audio-title {
+  font-size: 32rpx;
+}
+
+.elder-mode .bg-audio-sub {
+  font-size: 27rpx;
+}
+
+.elder-mode .bg-audio-stop {
+  font-size: 29rpx;
+  padding: 10rpx 22rpx;
+}
+
+.elder-mode .word-manage-btn,
+.elder-mode .word-add-btn {
+  font-size: 29rpx;
+  padding: 10rpx 22rpx;
+}
+
+.elder-mode .word-pill {
+  padding: 12rpx 20rpx;
+}
+
+.elder-mode .word-pill-text {
+  font-size: 32rpx;
+}
+
+.elder-mode .word-pill-date {
+  font-size: 26rpx;
+}
+
+.elder-mode .word-pill-del {
+  width: 48rpx;
+  height: 48rpx;
+  font-size: 32rpx;
+}
+
+.elder-mode .scope-toggle-link {
+  font-size: 29rpx;
+  padding: 8rpx 18rpx;
+}
+
+.elder-mode .filter-clear-pill {
+  font-size: 28rpx;
+  padding: 8rpx 18rpx;
+}
+
+.elder-mode .form-hint,
+.elder-mode .offline-banner-text {
+  font-size: 29rpx;
+}
+
+.elder-mode .empty-family-emoji {
+  font-size: 92rpx;
+}
+
+.elder-mode .empty-family-title {
+  font-size: 42rpx;
 }
 
 /* 英语4格统计配色与可点目标格 */

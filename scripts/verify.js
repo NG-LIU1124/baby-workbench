@@ -330,9 +330,24 @@ function checkCoreUtils() {
 
   const learnWxmlSrc = fs.readFileSync(path.join(ROOT, 'miniprogram/pages/learn/learn.wxml'), 'utf8');
   assert(!/class="modal-mask[^"]*"[^>]*catchtouchmove="noop"/.test(learnWxmlSrc), 'learn.wxml 弹窗遮罩外层不应绑定 catchtouchmove');
+  assert(learnWxmlSrc.includes('trend-goal-layer-7') && learnWxmlSrc.includes('trend-goal-layer-30'), '英语趋势图目标虚线应定位在柱体等高图层');
+  assert(learnWxmlSrc.includes('end="{{todayStr}}"'), '启蒙页日期选择器应限制不晚于今日');
+  assert(learnWxmlSrc.includes('goPracticeFromReview'), '复盘弹窗待加强提醒应提供去练习跳转');
+  assert(!learnWxmlSrc.includes('今日微课'), '复盘弹窗应更新过时的「今日微课」文案');
+  assert(learnWxmlSrc.includes('toggleShowAllReading'), '绘本明细应支持近7天/全部切换');
+  assert(learnWxmlSrc.includes('wordForm.date'), '记新词弹窗应支持补记开口日期');
+  const learnWxssSrc = fs.readFileSync(path.join(ROOT, 'miniprogram/pages/learn/learn.wxss'), 'utf8');
+  assert(!learnWxssSrc.includes('.review-cycle-opt'), 'learn.wxss 应移除无效选择器 .review-cycle-opt');
+  assert(learnWxssSrc.includes('.elder-mode .range-opt') && learnWxssSrc.includes('.elder-mode .review-done-btn'), '长辈模式应适配 range-opt 与 review-done-btn');
   const learnJsSrc = fs.readFileSync(path.join(ROOT, 'miniprogram/pages/learn/learn.js'), 'utf8');
   assert(learnJsSrc.includes('songTitle') && learnJsSrc.includes('todayText'), 'learn.js bgPlayback 应包含 songTitle 与 todayText');
   assert(/async\s+onStopBgAudio\s*\([\s\S]{0,450}await\s+sssTracker\.syncToRecords/.test(learnJsSrc), 'onStopBgAudio 应先 await 入库再刷新');
+  assert(learnJsSrc.includes("storage.listRecords('early_ed')") && learnJsSrc.includes("storage.listRecords('reading')") && learnJsSrc.includes("storage.listRecords('english')"), 'learn.js 应按三类并行拉取启蒙记录');
+  assert(learnJsSrc.includes('this._loadSeq') && learnJsSrc.includes('getHomeSnapshot'), 'learn.js 应具备 _loadSeq 并发保护与 SWR 快照');
+  assert(!learnJsSrc.includes('this._totalMonths || 18'), 'learn.js 不应使用 this._totalMonths || 18 误判 0 月龄');
+  assert(/submitSpokenWord[\s\S]{0,1200}durationMin:\s*0/.test(learnJsSrc), '记新词应写入 durationMin: 0 避免污染磨耳朵时长');
+  assert(learnJsSrc.includes('isEnglishInputRecord'), '英语累计次数与连续打卡应排除 0 分钟纯词本记录');
+  assert(learnJsSrc.includes('请勿改为默认占位书名') && learnJsSrc.includes('runInBatches'), '绘本改名应拦截默认占位书名并分批并发更新');
   const knowledgeJsSrc = fs.readFileSync(path.join(ROOT, 'miniprogram/pages/knowledge/knowledge.js'), 'utf8');
   assert(knowledgeJsSrc.includes('normalizeMastery(rawMastery, achievedIds)'), 'knowledge.js 应正确解构并通过 normalizeMastery 加载掌握状态');
 

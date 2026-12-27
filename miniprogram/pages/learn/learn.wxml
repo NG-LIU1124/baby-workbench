@@ -1,5 +1,21 @@
 <nav-bar title="早教与启蒙" />
 <view class="page-container {{elderMode ? 'elder-mode' : ''}}">
+  <!-- 离线缓存只读状态条 -->
+  <view wx:if="{{isCloudMode && isOfflineSnapshot && hasFamily}}" class="offline-banner">
+    <text class="offline-banner-text">📡 当前网络较弱，正在展示最近一次同步的只读缓存数据</text>
+  </view>
+
+  <!-- 云模式尚未加入家庭的空状态引导 -->
+  <view wx:if="{{isCloudMode && !loading && !hasFamily}}" class="card empty-family-card">
+    <view class="empty-family-emoji">🧩</view>
+    <view class="empty-family-title">暂未加入宝宝家庭</view>
+    <view class="card-subtitle" style="margin-top: 8rpx;">创建宝宝档案或加入家人家庭后，即可开启早教、绘本与英语启蒙记录</view>
+    <view class="empty-family-actions">
+      <button class="btn-primary" bindtap="goHomeOnboarding">去首页创建 / 加入家庭</button>
+    </view>
+  </view>
+
+  <block wx:else>
   <!-- 顶部3分段切换 -->
   <view class="top-tabs">
     <view class="top-tab {{activeTab === 'early_ed' ? 'top-tab-active' : ''}}" data-tab="early_ed" bindtap="switchTab">🧩 早教</view>
@@ -46,7 +62,7 @@
           <text class="card-title">🧩 早教进度与趋势</text>
           <view class="add-mini-btn" data-type="early_ed" bindtap="openModal">+ 记早教</view>
         </view>
-        <view class="card-subtitle learn-head-sub">{{babyAgeText}} · 今日 {{earlyStats.todayMin}} 分钟 · 连续 {{earlyStats.streakDays}} 天</view>
+        <view class="card-subtitle learn-head-sub">{{babyAgeText ? babyAgeText + ' · ' : ''}}今日 {{earlyStats.todayMin}} 分钟 · 连续 {{earlyStats.streakDays}} 天</view>
       </view>
 
       <view class="domain-grid">
@@ -115,20 +131,20 @@
     </view>
 
     <!-- 卡3：早教互动明细 -->
-    <view class="card">
+    <view id="early-detail-card" class="card">
       <view class="card-title-row">
         <view class="detail-head-left">
           <text class="card-title">早教互动明细</text>
           <text wx:if="{{selectedDates.early_ed}}" class="filter-clear-pill" data-tab="early_ed" bindtap="clearTrendDate">{{selectedDates.early_ed}} ×</text>
-          <text wx:if="{{selectedDomain}}" class="filter-clear-pill" bindtap="clearDomainFilter">{{selectedDomain}} ×</text>
+          <text wx:if="{{selectedDomain}}" class="filter-clear-pill" bindtap="clearDomainFilter">{{selectedDates.early_ed ? selectedDomain : selectedDomain + '·全部'}} ×</text>
         </view>
         <view class="detail-head-right">
-          <text class="card-subtitle">{{selectedDates.early_ed || selectedDomain || showAllEarly ? '共 ' + earlyTotalCount + ' 条' : '今日 ' + earlyTotalCount + ' 条'}}</text>
-          <text wx:if="{{!selectedDates.early_ed && !selectedDomain}}" class="scope-toggle-link" bindtap="toggleShowAllEarly">{{showAllEarly ? '仅看今日' : '查看全部 ›'}}</text>
+          <text class="card-subtitle">{{selectedDates.early_ed || selectedDomain || showAllEarly ? '共 ' + earlyTotalCount + ' 条' : '近7天 ' + earlyTotalCount + ' 条'}}</text>
+          <text wx:if="{{!selectedDates.early_ed && !selectedDomain}}" class="scope-toggle-link" bindtap="toggleShowAllEarly">{{showAllEarly ? '仅看近7天' : '查看全部 ›'}}</text>
         </view>
       </view>
 
-      <view wx:if="{{earlyGroups.length === 0}}" class="empty-state">{{selectedDates.early_ed || selectedDomain || showAllEarly ? '暂无匹配的早教记录，点上方「去今日陪玩」陪宝宝玩 10 分钟吧 ✨' : '今日暂无早教记录，点上方「去今日陪玩」或切「查看全部」回看历史 ✨'}}</view>
+      <view wx:if="{{earlyGroups.length === 0}}" class="empty-state">{{selectedDates.early_ed || selectedDomain || showAllEarly ? '暂无匹配的早教记录，点上方「去今日陪玩」陪宝宝玩 10 分钟吧 ✨' : '近7天暂无早教记录，点上方「去今日陪玩」或切「查看全部」回看历史 ✨'}}</view>
       <view wx:for="{{earlyGroups}}" wx:key="dateKey" class="date-group">
         <view class="date-group-head">
           <text class="date-group-title">{{item.title}}</text>
@@ -272,17 +288,20 @@
     </view>
 
     <!-- 绘本共读明细 -->
-    <view class="card">
+    <view id="reading-detail-card" class="card">
       <view class="card-title-row">
         <view class="detail-head-left">
           <text class="card-title">绘本共读明细</text>
           <text wx:if="{{selectedDates.reading}}" class="filter-clear-pill" data-tab="reading" bindtap="clearTrendDate">{{selectedDates.reading}} ×</text>
           <text wx:if="{{selectedBookTitle}}" class="filter-clear-pill" bindtap="clearBookFilter">《{{selectedBookTitle}}》 ×</text>
         </view>
-        <text class="card-subtitle">共 {{readingTotalCount}} 条</text>
+        <view class="detail-head-right">
+          <text class="card-subtitle">{{selectedDates.reading || selectedBookTitle || showAllReading ? '共 ' + readingTotalCount + ' 条' : '近7天 ' + readingTotalCount + ' 条'}}</text>
+          <text wx:if="{{!selectedDates.reading && !selectedBookTitle}}" class="scope-toggle-link" bindtap="toggleShowAllReading">{{showAllReading ? '仅看近7天' : '查看全部 ›'}}</text>
+        </view>
       </view>
 
-      <view wx:if="{{readingGroups.length === 0}}" class="empty-state">暂无匹配的绘本记录，和宝宝一起翻开一本绘本吧 📚</view>
+      <view wx:if="{{readingGroups.length === 0}}" class="empty-state">{{selectedDates.reading || selectedBookTitle || showAllReading ? '暂无匹配的绘本记录，和宝宝一起翻开一本绘本吧 📚' : '近7天暂无绘本记录，点「+ 记绘本」或切「查看全部」回看历史 📚'}}</view>
       <view wx:for="{{readingGroups}}" wx:key="dateKey" class="date-group">
         <view class="date-group-head">
           <text class="date-group-title">{{item.title}}</text>
@@ -361,8 +380,10 @@
           </view>
         </view>
         <view wx:if="{{trendDays === 7}}" class="trend-chart-stage">
-          <view wx:if="{{englishTrend.goalPct > 0}}" class="trend-goal-line" style="bottom: {{englishTrend.goalPct}}%;">
-            <text class="trend-goal-tag">{{englishTrend.goalLabel}}</text>
+          <view wx:if="{{englishTrend.goalPct > 0}}" class="trend-goal-layer trend-goal-layer-7">
+            <view class="trend-goal-line" style="bottom: {{englishTrend.goalPct}}%;">
+              <text class="trend-goal-tag">{{englishTrend.goalLabel}}</text>
+            </view>
           </view>
           <view class="trend7-grid">
             <view
@@ -382,8 +403,10 @@
           </view>
         </view>
         <view wx:else class="trend-chart-stage">
-          <view wx:if="{{englishTrend.goalPct > 0}}" class="trend-goal-line" style="bottom: {{englishTrend.goalPct}}%;">
-            <text class="trend-goal-tag">{{englishTrend.goalLabel}}</text>
+          <view wx:if="{{englishTrend.goalPct > 0}}" class="trend-goal-layer trend-goal-layer-30">
+            <view class="trend-goal-line" style="bottom: {{englishTrend.goalPct}}%;">
+              <text class="trend-goal-tag">{{englishTrend.goalLabel}}</text>
+            </view>
           </view>
           <scroll-view scroll-x="true" scroll-left="{{trendScrollLeft}}" class="trend30-scroll">
             <view class="trend30-row">
@@ -417,7 +440,7 @@
             <view class="word-add-btn" data-type="word" bindtap="openModal">+ 记新词</view>
           </view>
         </view>
-        <view class="card-subtitle learn-head-sub">已累计 {{spokenWordEntries.length}} 个词 · 点词回看 · 长按或管理可删</view>
+        <view class="card-subtitle learn-head-sub">{{wordEditMode ? '管理模式：点击任意词条即可删除' : '已累计 ' + spokenWordEntries.length + ' 个词 · 点词回看 · 长按或管理可删'}}</view>
       </view>
       <view wx:if="{{spokenWordEntries.length === 0}}" class="empty-state" style="padding: 20rpx 0;">
         宝宝突然蹦出 apple、bus、star 等单词时，点右上角「+ 记新词」3 秒留存成长瞬间 ✨
@@ -426,10 +449,10 @@
         <view
           wx:for="{{spokenWordEntries}}"
           wx:key="key"
-          class="word-pill {{item.isSelected ? 'word-pill-selected' : ''}}"
+          class="word-pill {{item.isSelected ? 'word-pill-selected' : ''}} {{wordEditMode ? 'word-pill-editing' : ''}}"
           data-key="{{item.key}}"
           data-word="{{item.word}}"
-          bindtap="toggleWordFilter"
+          bindtap="onTapWordPill"
           bindlongpress="onDeleteSpokenWord"
         >
           <text class="word-pill-text">{{item.word}}</text>
@@ -446,7 +469,7 @@
     </view>
 
     <!-- 卡4：英语启蒙明细 -->
-    <view class="card">
+    <view id="english-detail-card" class="card">
       <view class="card-title-row">
         <view class="detail-head-left">
           <text class="card-title">英语启蒙明细</text>
@@ -454,12 +477,12 @@
           <text wx:if="{{selectedWordLabel}}" class="filter-clear-pill" bindtap="clearWordFilter">词：{{selectedWordLabel}} ×</text>
         </view>
         <view class="detail-head-right">
-          <text class="card-subtitle">{{selectedDates.english || selectedWordLabel || showAllEnglish ? '共 ' + englishTotalCount + ' 条' : '今日 ' + englishTotalCount + ' 条'}}</text>
-          <text wx:if="{{!selectedDates.english && !selectedWordLabel}}" class="scope-toggle-link" bindtap="toggleShowAllEnglish">{{showAllEnglish ? '仅看今日' : '查看全部 ›'}}</text>
+          <text class="card-subtitle">{{selectedDates.english || selectedWordLabel || showAllEnglish ? '共 ' + englishTotalCount + ' 条' : '近7天 ' + englishTotalCount + ' 条'}}</text>
+          <text wx:if="{{!selectedDates.english && !selectedWordLabel}}" class="scope-toggle-link" bindtap="toggleShowAllEnglish">{{showAllEnglish ? '仅看近7天' : '查看全部 ›'}}</text>
         </view>
       </view>
 
-      <view wx:if="{{englishGroups.length === 0}}" class="empty-state">{{selectedDates.english || selectedWordLabel || showAllEnglish ? '暂无匹配的英语启蒙记录，放一首英文儿歌磨磨耳朵吧 🎵' : '今日暂无英语启蒙记录，放一首英文儿歌或点「查看全部」回看历史 🎵'}}</view>
+      <view wx:if="{{englishGroups.length === 0}}" class="empty-state">{{selectedDates.english || selectedWordLabel || showAllEnglish ? '暂无匹配的英语启蒙记录，放一首英文儿歌磨磨耳朵吧 🎵' : '近7天暂无英语启蒙记录，放一首英文儿歌或点「查看全部」回看历史 🎵'}}</view>
       <view wx:for="{{englishGroups}}" wx:key="dateKey" class="date-group">
         <view class="date-group-head">
           <text class="date-group-title">{{item.title}}</text>
@@ -487,6 +510,7 @@
       </view>
       <view wx:if="{{moreCounts.english > 0}}" class="load-more-btn" data-tab="english" bindtap="loadMore">展开更多（还有 {{moreCounts.english}} 条）</view>
     </view>
+  </block>
   </block>
 </view>
 
@@ -541,19 +565,19 @@
               <view wx:if="{{periodReview.masteredEarly.length > 0}}" class="review-group-line">
                 <text class="review-group-lbl">🧩 早教能力（{{periodReview.masteredEarly.length}}/5 · 点击可取消掌握）：</text>
                 <view class="chip-group" style="margin-top: 8rpx;">
-                  <text wx:for="{{periodReview.masteredEarly}}" wx:key="id" class="pill pill-green" data-kind="early_ed" data-id="{{item.id}}" bindtap="toggleItemMastered">{{item.domain}} · {{item.activityTitle}} ×</text>
+                  <text wx:for="{{periodReview.masteredEarly}}" wx:key="id" class="pill pill-green" data-kind="early_ed" data-id="{{item.id}}" data-label="{{item.domain}} · {{item.activityTitle}}" bindtap="toggleItemMastered">{{item.domain}} · {{item.activityTitle}} ×</text>
                 </view>
               </view>
               <view wx:if="{{periodReview.masteredSss.length > 0}}" class="review-group-line">
                 <text class="review-group-lbl">🎵 已听熟儿歌（{{periodReview.masteredSss.length}}首 · 点击可取消）：</text>
                 <view class="chip-group" style="margin-top: 8rpx;">
-                  <text wx:for="{{periodReview.masteredSss}}" wx:key="id" class="pill pill-blue" data-kind="sss" data-id="{{item.id}}" bindtap="toggleItemMastered">{{item.title}} ×</text>
+                  <text wx:for="{{periodReview.masteredSss}}" wx:key="id" class="pill pill-blue" data-kind="sss" data-id="{{item.id}}" data-label="{{item.title}}" bindtap="toggleItemMastered">{{item.title}} ×</text>
                 </view>
               </view>
               <view wx:if="{{periodReview.masteredPhrases.length > 0}}" class="review-group-line">
                 <text class="review-group-lbl">💬 已听懂口语（{{periodReview.masteredPhrases.length}}项 · 点击可取消）：</text>
                 <view class="chip-group" style="margin-top: 8rpx;">
-                  <text wx:for="{{periodReview.masteredPhrases}}" wx:key="id" class="pill pill-warm" data-kind="phrase" data-id="{{item.id}}" bindtap="toggleItemMastered">{{item.en}} ×</text>
+                  <text wx:for="{{periodReview.masteredPhrases}}" wx:key="id" class="pill pill-warm" data-kind="phrase" data-id="{{item.id}}" data-label="{{item.en}}" bindtap="toggleItemMastered">{{item.en}} ×</text>
                 </view>
               </view>
               <view wx:if="{{periodReview.newWordsInPeriod.length > 0}}" class="review-group-line">
@@ -567,13 +591,13 @@
 
           <view class="review-section review-sec-reinforce">
             <view class="review-sec-title">🔁 正在强化中（{{periodReview.reinforcingList.length}} 项 · 保持高频复现）</view>
-            <view wx:if="{{periodReview.reinforcingList.length === 0}}" class="review-empty">暂无进行中的强化项，每天完成「今日微课」即可积累习得进度</view>
+            <view wx:if="{{periodReview.reinforcingList.length === 0}}" class="review-empty">暂无进行中的强化项，每天完成「今日陪玩 / 今日英语」即可积累习得进度</view>
             <view wx:for="{{periodReview.reinforcingList}}" wx:key="id" class="review-list-row">
               <view class="review-list-info">
                 <view class="review-list-title">[{{item.tag}}] {{item.title}}</view>
                 <view class="review-list-sub">近30天已练 {{item.count30d}} 次{{item.readyToMaster ? ' · 已达标可验收' : ' · 建议继续巩固'}}</view>
               </view>
-              <view class="review-accept-btn" data-kind="{{item.kind}}" data-id="{{item.id}}" bindtap="toggleItemMastered">标已掌握 ✓</view>
+              <view class="review-accept-btn" data-kind="{{item.kind}}" data-id="{{item.id}}" data-label="{{item.title}}" bindtap="toggleItemMastered">标已掌握 ✓</view>
             </view>
           </view>
 
@@ -585,6 +609,7 @@
                 <view class="review-list-title">[{{item.tag}}] {{item.title}}</view>
                 <view class="review-list-sub">{{item.sub}}</view>
               </view>
+              <view class="review-practice-btn" data-kind="{{item.kind}}" data-id="{{item.id}}" bindtap="goPracticeFromReview">去练习 ›</view>
             </view>
           </view>
         </view>
@@ -640,7 +665,7 @@
           <view class="form-item">
             <text class="form-label">记录日期与时间（支持补记历史）</text>
             <view style="display: flex; gap: 14rpx;">
-              <picker mode="date" value="{{earlyForm.date}}" data-field="date" bindchange="onEarlyInput" style="flex: 1;">
+              <picker mode="date" value="{{earlyForm.date}}" end="{{todayStr}}" data-field="date" bindchange="onEarlyInput" style="flex: 1;">
                 <view class="picker-box">{{earlyForm.date || '选择日期'}}</view>
               </picker>
               <picker mode="time" value="{{earlyForm.time}}" data-field="time" bindchange="onEarlyInput" style="flex: 1;">
@@ -656,7 +681,7 @@
       </scroll-view>
     </view>
     <view class="learn-modal-footer" catchtouchmove="noop">
-      <button class="btn-primary" bindtap="submitEarlyEd">{{editingId ? '保存修改' : '保存早教记录'}}</button>
+      <button class="btn-primary" disabled="{{submitting}}" bindtap="submitEarlyEd">{{editingId ? '保存修改' : '保存早教记录'}}</button>
     </view>
   </view>
 </view>
@@ -684,6 +709,7 @@
           </view>
           <view class="form-item">
             <text class="form-label">本次共读本数</text>
+            <view class="form-hint">单本重读多遍可改数量；若共读多本不同绘本，建议分开记或留空书名</view>
             <view class="chip-group" style="margin-bottom: 12rpx;">
               <view class="chip {{readingForm.count === '1' ? 'chip-active' : ''}}" data-val="1" bindtap="onReadingCount">1本</view>
               <view class="chip {{readingForm.count === '2' ? 'chip-active' : ''}}" data-val="2" bindtap="onReadingCount">2本</view>
@@ -695,7 +721,7 @@
           <view class="form-item">
             <text class="form-label">记录日期与时间（支持补记历史）</text>
             <view style="display: flex; gap: 14rpx;">
-              <picker mode="date" value="{{readingForm.date}}" data-field="date" bindchange="onReadingInput" style="flex: 1;">
+              <picker mode="date" value="{{readingForm.date}}" end="{{todayStr}}" data-field="date" bindchange="onReadingInput" style="flex: 1;">
                 <view class="picker-box">{{readingForm.date || '选择日期'}}</view>
               </picker>
               <picker mode="time" value="{{readingForm.time}}" data-field="time" bindchange="onReadingInput" style="flex: 1;">
@@ -711,7 +737,7 @@
       </scroll-view>
     </view>
     <view class="learn-modal-footer" catchtouchmove="noop">
-      <button class="btn-primary" bindtap="submitReading">{{editingId ? '保存修改' : '保存绘本记录'}}</button>
+      <button class="btn-primary" disabled="{{submitting}}" bindtap="submitReading">{{editingId ? '保存修改' : '保存绘本记录'}}</button>
     </view>
   </view>
 </view>
@@ -754,7 +780,7 @@
           <view class="form-item">
             <text class="form-label">记录日期与时间（支持补记历史）</text>
             <view style="display: flex; gap: 14rpx;">
-              <picker mode="date" value="{{englishForm.date}}" data-field="date" bindchange="onEngInput" style="flex: 1;">
+              <picker mode="date" value="{{englishForm.date}}" end="{{todayStr}}" data-field="date" bindchange="onEngInput" style="flex: 1;">
                 <view class="picker-box">{{englishForm.date || '选择日期'}}</view>
               </picker>
               <picker mode="time" value="{{englishForm.time}}" data-field="time" bindchange="onEngInput" style="flex: 1;">
@@ -770,7 +796,7 @@
       </scroll-view>
     </view>
     <view class="learn-modal-footer" catchtouchmove="noop">
-      <button class="btn-primary" bindtap="submitEnglish">{{editingId ? '保存修改' : '保存英语记录'}}</button>
+      <button class="btn-primary" disabled="{{submitting}}" bindtap="submitEnglish">{{editingId ? '保存修改' : '保存英语记录'}}</button>
     </view>
   </view>
 </view>
@@ -790,6 +816,12 @@
             <text class="form-label">宝宝说出的英文词/短语 *（多个用逗号隔开）</text>
             <input class="form-input" placeholder="例如：bus, apple, bye-bye" value="{{wordForm.words}}" data-field="words" bindinput="onWordInput" />
           </view>
+          <view class="form-item">
+            <text class="form-label">开口日期（支持补记）</text>
+            <picker mode="date" value="{{wordForm.date}}" end="{{todayStr}}" data-field="date" bindchange="onWordInput">
+              <view class="picker-box">{{wordForm.date || '选择日期'}}</view>
+            </picker>
+          </view>
           <view class="form-item" style="margin-bottom: 8rpx;">
             <text class="form-label">场景小趣事（选填）</text>
             <input class="form-input" placeholder="例如：路边看到公交车自己喊出来的！" value="{{wordForm.note}}" data-field="note" bindinput="onWordInput" />
@@ -798,7 +830,7 @@
       </scroll-view>
     </view>
     <view class="learn-modal-footer" catchtouchmove="noop">
-      <button class="btn-primary" bindtap="submitSpokenWord">收进开口小词本 🎉</button>
+      <button class="btn-primary" disabled="{{submitting}}" bindtap="submitSpokenWord">收进开口小词本 🎉</button>
     </view>
   </view>
 </view>
